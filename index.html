@@ -292,10 +292,50 @@
       margin-top: 6px;
       min-height: 16px;
     }
+    .auth-gate {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 10000;
+      padding: 16px;
+    }
+    .auth-gate.open { display: flex; }
+    .auth-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 380px;
+      padding: 26px 24px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      text-align: center;
+    }
+    .auth-card h2 {
+      margin: 0 0 8px;
+      font-size: 19px;
+    }
+    .auth-card p {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
-  <div class="container">
+  <div class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <h2>请输入访问口令</h2>
+      <p>首次验证通过后，本机后续使用无需重复输入</p>
+      <input type="text" id="authInput" placeholder="请输入内部访问口令" style="width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; outline:none;" />
+      <div class="modal-err" id="authErr" style="text-align:left;"></div>
+      <button class="primary" id="authSubmitBtn" style="width:100%; padding:10px; margin-top:8px; font-size:14px;">进入工具</button>
+    </div>
+  </div>
+
+  <div class="container" id="appContainer" style="display:none;">
     <header>
       <div>
         <h1>用户信息自动识别 &amp; Excel 汇总工具</h1>
@@ -367,6 +407,8 @@
 
   <script>
     const STORAGE_KEY = "user_info_excel_hub_v1";
+    const AUTH_STORAGE_KEY = "user_info_excel_auth_v1";
+    const EXPECTED_AUTH_HASH = "1479d64fc50fa329";
 
     const NAME_ALIASES = new Set(["姓名", "名字", "名称", "联系人", "客户姓名", "用户姓名", "真实姓名", "name", "fullname"]);
     const PHONE_ALIASES = new Set(["手机号", "手机号码", "手机", "电话", "电话号码", "联系电话", "联系方式", "tel", "phone", "mobile"]);
@@ -803,6 +845,13 @@
       let crc = 0xFFFFFFFF;
       for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
       return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function hashPasscode(code) {
+      const enc = new TextEncoder();
+      const h1 = crc32(enc.encode("ylhw_salt_1::" + code)).toString(16).padStart(8, "0");
+      const h2 = crc32(enc.encode(code + "::ylhw_salt_2")).toString(16).padStart(8, "0");
+      return h1 + h2;
     }
 
     function buildZip(entries) {
@@ -1263,7 +1312,43 @@
       showStatus(`已删除活动「${targetName}」`);
     };
 
-    render();
+    function unlockApp() {
+      document.getElementById("authGate").classList.remove("open");
+      document.getElementById("appContainer").style.display = "block";
+      render();
+    }
+
+    function initAuth() {
+      let saved = "";
+      try { saved = localStorage.getItem(AUTH_STORAGE_KEY) || ""; } catch (_) {}
+      if (saved === EXPECTED_AUTH_HASH) {
+        unlockApp();
+        return;
+      }
+      const gate = document.getElementById("authGate");
+      const input = document.getElementById("authInput");
+      const errEl = document.getElementById("authErr");
+      gate.classList.add("open");
+      setTimeout(() => input.focus(), 50);
+
+      const tryUnlock = () => {
+        const entered = cleanText(input.value);
+        if (hashPasscode(entered) === EXPECTED_AUTH_HASH) {
+          try { localStorage.setItem(AUTH_STORAGE_KEY, EXPECTED_AUTH_HASH); } catch (_) {}
+          errEl.textContent = "";
+          unlockApp();
+        } else {
+          errEl.textContent = "口令不正确，请重新输入";
+          input.select();
+        }
+      };
+      document.getElementById("authSubmitBtn").onclick = tryUnlock;
+      input.onkeydown = (e) => {
+        if (e.key === "Enter") tryUnlock();
+      };
+    }
+
+    initAuth();
   </script>
 </body>
 </html>
