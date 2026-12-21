@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>用户信息自动识别与 Excel 汇总工具</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #059669;
+      --danger: #dc2626;
+      --accent-bg: #eff6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      color: #047857;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .tab {
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .tab .count {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.08);
+    }
+    .tab.active .count {
+      background: rgba(255,255,255,0.22);
+    }
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    input[type="text"] {
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: var(--primary);
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button:hover { background: #f3f4f6; }
+    button.primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.success {
+      background: var(--success);
+      color: #fff;
+      border-color: var(--success);
+    }
+    button.success:hover { background: #047857; }
+    button.danger {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: #fef2f2;
+    }
+    button.danger:hover { background: #fee2e2; }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .status {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--accent-bg);
+      color: #1e40af;
+      font-size: 13px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .status-close {
+      border: none;
+      background: transparent;
+      color: #1e40af;
+      font-size: 16px;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .status-close:hover {
+      background: rgba(30, 64, 175, 0.12);
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 600;
+      color: #374151;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f9fafb; }
+    .empty {
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .del-btn {
+      padding: 3px 8px;
+      font-size: 12px;
+      color: var(--danger);
+      border: 1px solid #fecaca;
+      background: #fff;
+      border-radius: 6px;
+    }
+    .del-btn:hover { background: #fef2f2; }
+    td.editable-cell {
+      cursor: text;
+    }
+    td.editable-cell:hover {
+      background: #eff6ff !important;
+    }
+    .cell-input {
+      width: 100%;
+      min-width: 80px;
+      padding: 4px 6px;
+      font-size: 13px;
+      border: 1px solid var(--primary);
+      border-radius: 4px;
+      outline: none;
+    }
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 16px;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 420px;
+      padding: 20px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.18);
+    }
+    .modal-card h3 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      color: var(--danger);
+    }
+    .modal-card p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .modal-err {
+      color: var(--danger);
+      font-size: 12px;
+      margin-top: 6px;
+      min-height: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>用户信息自动识别 &amp; Excel 汇总工具</h1>
+        <div class="hint" style="margin-top:4px;">支持乱序粘贴、单行多人、多表自动分表、缺项正常录入、导出强制文本格式防身份证截断</div>
+      </div>
+      <div class="badge">纯浏览器本地处理 · 数据不上传服务器</div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. 选择或新建目标 Excel 表</h2>
+        <div class="toolbar">
+          <div class="tabs" id="sheetTabs"></div>
+          <input type="text" id="newSheetInput" placeholder="输入新活动名称" style="width:170px;" />
+          <button id="addSheetBtn">+ 新建活动</button>
+          <button class="danger" id="deleteSheetBtn" style="margin-left:auto;">删除当前活动</button>
+        </div>
+        <div class="hint">提示：若文本每行末尾带有目标表名（如 <code>表:活动A</code> 或 <code>活动B.xlsx</code>），会自动路由写入对应表格，无需手动切换。</div>
+      </section>
+
+      <section class="card">
+        <h2>2. 粘贴任意格式的用户文本</h2>
+        <textarea id="rawInput" placeholder="直接粘贴文本，支持任意顺序"></textarea>
+        <div class="toolbar" style="margin-top:12px; margin-bottom:0;">
+          <button class="primary" id="parseAddBtn">识别并添加到表格</button>
+          <button id="clearInputBtn">清空输入框</button>
+          <button id="demoBtn">填入示例数据</button>
+        </div>
+        <div class="status" id="statusBox">
+          <span id="statusText"></span>
+          <button class="status-close" id="statusCloseBtn" title="关闭提示">&times;</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span id="currentTableTitle">当前表：活动A</span>
+          <span style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="success" id="exportCurrentBtn">导出当前表 (.xlsx)</button>
+            <button class="danger" id="clearCurrentBtn">清空当前表</button>
+          </span>
+        </h2>
+        <div class="table-wrap" id="tableContainer"></div>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-bottom:0;">
+          <span id="historyTitle" style="cursor:pointer; user-select:none;">4. 导出历史记录</span>
+          <span style="display:flex; gap:8px; align-items:center;">
+            <button id="toggleHistoryBtn">展开查看 ▾</button>
+            <button class="danger" id="clearHistoryBtn">清空历史</button>
+          </span>
+        </h2>
+        <div class="table-wrap" id="historyContainer" style="display:none; margin-top:12px; max-height:280px; overflow-y:auto;"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="deleteModal">
+    <div class="modal-card">
+      <h3>确认删除活动</h3>
+      <p id="deleteModalMsg"></p>
+      <div class="modal-actions">
+        <button id="deleteCancelBtn">取消</button>
+        <button class="danger" id="deleteOkBtn">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "user_info_excel_hub_v1";
+
+    const NAME_ALIASES = new Set(["姓名", "名字", "名称", "联系人", "客户姓名", "用户姓名", "真实姓名", "name", "fullname"]);
+    const PHONE_ALIASES = new Set(["手机号", "手机号码", "手机", "电话", "电话号码", "联系电话", "联系方式", "tel", "phone", "mobile"]);
+    const ID_ALIASES = new Set(["身份证号", "身份证号码", "身份证", "证件号", "证件号码", "idcard", "idnumber", "identity", "idno"]);
+    const LOCATION_ALIASES = new Set(["上车位置", "上车地点", "上车地", "上车点", "乘车点", "乘车地点", "集合地", "集合点", "集合地点", "集合位置", "地点", "位置", "地址", "location"]);
+    const REMARK_ALIASES = new Set(["备注", "说明", "其他", "其他信息", "remark", "note", "notes"]);
+    const TARGET_ALIASES = new Set(["excel", "excel名", "excel名称", "目标表", "目标文件", "目标excel", "表", "表名", "文件名", "文件", "file", "target"]);
+
+    const CN_MOBILE_RE = /^1[3-9]\d{9}$/;
+    const ID18_RE = /^\d{17}[\dX]$/;
+    const ID15_RE = /^\d{15}$/;
+    const LIKELY_ID_RE = /^\d{14,18}[\dXx]$/;
+    const LIKELY_PHONE_RE = /^(?:0086|86)?1\d{9,11}$/;
+    const CN_NAME_RE = /^[\u4e00-\u9fff·•]{2,8}$/;
+    const LATIN_NAME_RE = /^[A-Za-z][A-Za-z .'-]{1,29}$/;
+    const KV_RE = /^([^\s:：=]{1,20})\s*[:：=]\s*(.+)$/;
+    const EMPTY_KV_RE = /^([^\s:：=]{1,20})\s*[:：=]\s*$/;
+    const XLSX_RE = /^[^/\\:*?"<>|]+\.xlsx$/i;
+    const MD_SEP_RE = /^[\s|:\-]+$/;
+    const SHORT_SHEET_LETTER_RE = /^[A-Za-z]$/;
+    const ACTIVITY_SHEET_RE = /^活动[A-Za-z0-9\u4e00-\u9fff]+$/;
+    const PLACE_SUFFIX_RE = /(?:庄|站|路|街|道|巷|胡同|桥|口|门|区|市|省|县|镇|乡|村|广场|地铁|大厦|小区|花园|公园|宾馆|酒店|学校|大学|医院|超市|商场|中心|北门|南门|东门|西门)$/;
+
+    function toHalfWidth(str) {
+      let out = "";
+      for (const ch of String(str || "")) {
+        const code = ch.charCodeAt(0);
+        if (code === 0x3000) out += " ";
+        else if (code >= 0xFF01 && code <= 0xFF5E) out += String.fromCharCode(code - 0xFEE0);
+        else out += ch;
+      }
+      return out;
+    }
+
+    function cleanText(val) {
+      return String(val || "")
+        .replace(/[\u200b-\u200f\u202a-\u202e\ufeff\u00a0]/g, " ")
+        .trim();
+    }
+
+    function stripQuotes(val) {
+      return cleanText(val).replace(/^[`"'“”‘’,，、;；]+|[`"'“”‘’,，、;；]+$/g, "").trim();
+    }
+
+    function normHeaderKey(key) {
+      return toHalfWidth(cleanText(key)).toLowerCase().replace(/[\s_\-:：()（）\[\]【】./]+/g, "");
+    }
+
+    function normalizePhone(raw) {
+      let text = toHalfWidth(cleanText(raw)).replace(/^(手机号|手机号码|手机|电话|联系电话|联系方式|tel|phone|mobile)\s*[:：]\s*/i, "");
+      text = text.replace(/[\s\-_()（）.+]/g, "");
+      if (text.startsWith("0086") && text.length === 15) text = text.slice(4);
+      else if (text.startsWith("86") && text.length === 13 && text[2] === "1") text = text.slice(2);
+      return text;
+    }
+
+    function normalizeId(raw) {
+      let text = toHalfWidth(cleanText(raw)).replace(/^(身份证号|身份证号码|身份证|证件号|证件号码|id)\s*[:：]\s*/i, "");
+      return text.replace(/[\s\-_]/g, "").toUpperCase();
+    }
+
+    function normalizeName(raw) {
+      return cleanText(raw).replace(/^(姓名|名字|联系人|客户姓名|用户姓名)\s*[:：]\s*/, "").replace(/\s+/g, " ").trim();
+    }
+
+    function cleanTargetName(raw) {
+      return stripQuotes(raw).replace(/\.xlsx$/i, "").replace(/[<>:"/\\|?*]+/g, "_").trim();
+    }
+
+    function resolveSheetToken(token) {
+      const cleaned = stripQuotes(token);
+      if (!cleaned) return "";
+      const sheetNames = Object.keys(state.sheets || {});
+      if (sheetNames.includes(cleaned)) return cleaned;
+      if (ACTIVITY_SHEET_RE.test(cleaned)) return cleaned;
+      if (SHORT_SHEET_LETTER_RE.test(cleaned)) {
+        const upper = cleaned.toUpperCase();
+        const suffixMatches = sheetNames.filter(name => name.toUpperCase().endsWith(upper));
+        if (suffixMatches.length === 1) return suffixMatches[0];
+        const prefixMatch = sheetNames.map(name => name.match(/^(.+)[A-Za-z]$/)).find(Boolean);
+        if (prefixMatch) return prefixMatch[1] + upper;
+        return upper;
+      }
+      return "";
+    }
+
+    function tokenizeLine(rawLine) {
+      let parts = rawLine.split(/[,，、;；|\t]+/).map(stripQuotes).filter(Boolean);
+      if (parts.length === 0) return [];
+      if (parts.length <= 1) {
+        if (KV_RE.test(parts[0]) || EMPTY_KV_RE.test(parts[0])) return [parts[0]];
+        return parts[0].split(/\s+/).map(stripQuotes).filter(Boolean);
+      }
+      const expanded = [];
+      for (const part of parts) {
+        if (
+          KV_RE.test(part) ||
+          XLSX_RE.test(part) ||
+          CN_MOBILE_RE.test(normalizePhone(part)) ||
+          ID18_RE.test(normalizeId(part)) ||
+          ID15_RE.test(normalizeId(part))
+        ) {
+          expanded.push(part);
+        } else if (part.includes(" ")) {
+          const subs = part.split(/\s+/).map(stripQuotes).filter(Boolean);
+          const hasNum = subs.some(s => ID18_RE.test(normalizeId(s)) || CN_MOBILE_RE.test(normalizePhone(s)) || LIKELY_ID_RE.test(normalizeId(s)));
+          if (hasNum) expanded.push(...subs);
+          else expanded.push(part);
+        } else {
+          expanded.push(part);
+        }
+      }
+      return expanded;
+    }
+
+    function classifyToken(token) {
+      if (EMPTY_KV_RE.test(token)) return { kind: "ignore", val: "" };
+      const kv = token.match(KV_RE);
+      if (kv) {
+        const keyText = cleanText(kv[1]);
+        const valText = stripQuotes(kv[2]);
+        const nk = normHeaderKey(keyText);
+        if (NAME_ALIASES.has(nk)) return { kind: "name", val: valText };
+        if (PHONE_ALIASES.has(nk)) return { kind: "phone", val: valText };
+        if (ID_ALIASES.has(nk)) return { kind: "id_card", val: valText };
+        if (LOCATION_ALIASES.has(nk)) return { kind: "location", val: valText };
+        if (REMARK_ALIASES.has(nk)) return { kind: "remark", val: valText };
+        if (TARGET_ALIASES.has(nk)) return { kind: "target", val: resolveSheetToken(valText) || cleanTargetName(valText) };
+        return { kind: "remark", val: `${keyText}:${valText}` };
+      }
+      if (XLSX_RE.test(token)) return { kind: "target", val: token };
+      const resolvedSheet = resolveSheetToken(token);
+      if (resolvedSheet) return { kind: "target", val: resolvedSheet };
+      const nid = normalizeId(token);
+      if (ID18_RE.test(nid) || ID15_RE.test(nid) || LIKELY_ID_RE.test(nid)) return { kind: "id_card", val: token };
+      const nph = normalizePhone(token);
+      if (CN_MOBILE_RE.test(nph) || LIKELY_PHONE_RE.test(nph)) return { kind: "phone", val: token };
+      if (PLACE_SUFFIX_RE.test(token)) return { kind: "location", val: token };
+      if (CN_NAME_RE.test(token) || LATIN_NAME_RE.test(token)) return { kind: "name", val: token };
+      return { kind: "location", val: token };
+    }
+
+    function parseSingleRecordFromTokens(tokens) {
+      const cur = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+      const unlabeled = [];
+      const remarkParts = [];
+
+      for (const token of tokens) {
+        if (EMPTY_KV_RE.test(token)) continue;
+        const kv = token.match(KV_RE);
+        if (kv) {
+          const keyText = cleanText(kv[1]);
+          const valText = stripQuotes(kv[2]);
+          const nk = normHeaderKey(keyText);
+          if (NAME_ALIASES.has(nk) && !cur.name) cur.name = valText;
+          else if (PHONE_ALIASES.has(nk) && !cur.phone) cur.phone = valText;
+          else if (ID_ALIASES.has(nk) && !cur.id_card) cur.id_card = valText;
+          else if (LOCATION_ALIASES.has(nk) && !cur.location) cur.location = valText;
+          else if (REMARK_ALIASES.has(nk)) remarkParts.push(valText);
+          else if (TARGET_ALIASES.has(nk) && !cur.target) cur.target = resolveSheetToken(valText) || cleanTargetName(valText);
+          else remarkParts.push(`${keyText}:${valText}`);
+          continue;
+        }
+        if (XLSX_RE.test(token) && !cur.target) {
+          cur.target = token;
+          continue;
+        }
+        const resolvedSheet = resolveSheetToken(token);
+        if (resolvedSheet && !cur.target) {
+          cur.target = resolvedSheet;
+          continue;
+        }
+        const nid = normalizeId(token);
+        if (!cur.id_card && (ID18_RE.test(nid) || ID15_RE.test(nid) || LIKELY_ID_RE.test(nid))) {
+          cur.id_card = token;
+          continue;
+        }
+        const nph = normalizePhone(token);
+        if (!cur.phone && (CN_MOBILE_RE.test(nph) || LIKELY_PHONE_RE.test(nph))) {
+          cur.phone = token;
+          continue;
+        }
+        unlabeled.push(token);
+      }
+
+      if (!cur.name && unlabeled.length > 0) {
+        let chosenIdx = unlabeled.findIndex(t => CN_NAME_RE.test(t) && t.length <= 4 && !PLACE_SUFFIX_RE.test(t));
+        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => (CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t)) && !PLACE_SUFFIX_RE.test(t));
+        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t));
+        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => !/^\d+$/.test(t));
+        if (chosenIdx !== -1) {
+          cur.name = unlabeled.splice(chosenIdx, 1)[0];
+        }
+      }
+
+      for (const val of unlabeled) {
+        if (!cur.location) cur.location = val;
+        else remarkParts.push(val);
+      }
+      cur.remark = remarkParts.join("；");
+
+      if (!(cur.name || cur.phone || cur.id_card || cur.location || cur.remark)) return [];
+      return [{
+        name: normalizeName(cur.name),
+        phone: normalizePhone(cur.phone),
+        id_card: normalizeId(cur.id_card),
+        location: cleanText(cur.location),
+        remark: cleanText(cur.remark),
+        target: cleanTargetName(cur.target)
+      }];
+    }
+
+    function parseLineMulti(rawLine) {
+      const trimmed = cleanText(rawLine);
+      if (!trimmed || MD_SEP_RE.test(trimmed)) return [];
+      const tokens = tokenizeLine(trimmed);
+      if (!tokens.length) return [];
+      const classified = tokens.map(classifyToken);
+      const idCount = classified.filter(item => item.kind === "id_card").length;
+      const phoneCount = classified.filter(item => item.kind === "phone").length;
+      if (idCount <= 1 && phoneCount <= 1) {
+        return parseSingleRecordFromTokens(tokens);
+      }
+      const records = [];
+      let cur = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+
+      function flush() {
+        if (cur.name || cur.phone || cur.id_card || cur.location || cur.remark) {
+          records.push({
+            name: normalizeName(cur.name),
+            phone: normalizePhone(cur.phone),
+            id_card: normalizeId(cur.id_card),
+            location: cleanText(cur.location),
+            remark: cleanText(cur.remark),
+            target: cleanTargetName(cur.target)
+          });
+        }
+        cur = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+      }
+
+      for (const item of classified) {
+        if (item.kind === "ignore") continue;
+        const coreFull = Boolean(cur.name && cur.phone && cur.id_card);
+        if (item.kind === "name" || item.kind === "phone" || item.kind === "id_card") {
+          if (cur[item.kind] || coreFull) flush();
+          cur[item.kind] = item.val;
+        } else if (item.kind === "location") {
+          if (!cur.location) cur.location = item.val;
+          else cur.remark = cur.remark ? `${cur.remark}；${item.val}` : item.val;
+        } else if (item.kind === "remark") {
+          cur.remark = cur.remark ? `${cur.remark}；${item.val}` : item.val;
+        } else if (item.kind === "target") {
+          cur.target = item.val;
+        }
+      }
+      flush();
+      return records;
+    }
+
+    function parseInputText(text) {
+      const all = [];
+      let verticalBuf = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+
+      function flushVertical() {
+        if (verticalBuf.name || verticalBuf.phone || verticalBuf.id_card || verticalBuf.location || verticalBuf.remark) {
+          all.push({
+            name: normalizeName(verticalBuf.name),
+            phone: normalizePhone(verticalBuf.phone),
+            id_card: normalizeId(verticalBuf.id_card),
+            location: cleanText(verticalBuf.location),
+            remark: cleanText(verticalBuf.remark),
+            target: cleanTargetName(verticalBuf.target)
+          });
+        }
+        verticalBuf = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+      }
+
+      for (const rawLine of String(text || "").split(/\r?\n/)) {
+        const trimmed = cleanText(rawLine);
+        if (!trimmed) {
+          flushVertical();
+          continue;
+        }
+        if (MD_SEP_RE.test(trimmed)) continue;
+
+        const tokens = tokenizeLine(trimmed);
+        if (tokens.length === 1) {
+          const item = classifyToken(tokens[0]);
+          if (item.kind === "ignore") {
+            if (/[;；]$/.test(trimmed)) flushVertical();
+            continue;
+          } else if (item.kind === "name" || item.kind === "phone" || item.kind === "id_card" || item.kind === "target") {
+            if (verticalBuf[item.kind]) flushVertical();
+            verticalBuf[item.kind] = item.val;
+          } else if (item.kind === "location") {
+            if (!verticalBuf.location) verticalBuf.location = item.val;
+            else verticalBuf.remark = verticalBuf.remark ? `${verticalBuf.remark}；${item.val}` : item.val;
+          } else if (item.kind === "remark") {
+            verticalBuf.remark = verticalBuf.remark ? `${verticalBuf.remark}；${item.val}` : item.val;
+          }
+          if (/[;；]$/.test(trimmed)) flushVertical();
+        } else {
+          flushVertical();
+          all.push(...parseLineMulti(trimmed));
+        }
+      }
+      flushVertical();
+      return all;
+    }
+
+    // --- State Management ---
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.sheets && Object.keys(parsed.sheets).length > 0) {
+            for (const rows of Object.values(parsed.sheets)) {
+              for (const row of rows) {
+                if (typeof row.location !== "string") {
+                  const extras = row.extras || {};
+                  const locKey = Object.keys(extras).find(k => LOCATION_ALIASES.has(normHeaderKey(k)) || k === "附加信息1");
+                  row.location = locKey ? (extras[locKey] || "") : "";
+                }
+                if (typeof row.remark !== "string") {
+                  const extras = row.extras || {};
+                  row.remark = extras["备注"] || "";
+                }
+              }
+            }
+            if (!Array.isArray(parsed.exportHistory)) parsed.exportHistory = [];
+            return parsed;
+          }
+        }
+      } catch (_) {}
+      return { activeSheet: "活动A", sheets: { "活动A": [] }, exportHistory: [] };
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    }
+
+    function upsertRecords(records) {
+      let added = 0;
+      let merged = 0;
+      const touchedSheets = new Set();
+
+      for (const rec of records) {
+        const sheetName = rec.target || state.activeSheet;
+        if (!state.sheets[sheetName]) state.sheets[sheetName] = [];
+        touchedSheets.add(sheetName);
+        const list = state.sheets[sheetName];
+
+        let existing = null;
+        if (rec.id_card) {
+          existing = list.find(r =>
+            r.id_card && r.id_card === rec.id_card &&
+            (!rec.name || !r.name || r.name === rec.name)
+          );
+        }
+        if (!existing && rec.phone) {
+          existing = list.find(r =>
+            r.phone && r.phone === rec.phone &&
+            (!rec.name || !r.name || r.name === rec.name) &&
+            (!r.id_card || !rec.id_card || r.id_card === rec.id_card)
+          );
+        }
+        if (!existing && rec.name) {
+          const nameMatches = list.filter(r =>
+            r.name && r.name === rec.name &&
+            (!r.id_card || !rec.id_card || r.id_card === rec.id_card) &&
+            (!r.phone || !rec.phone || r.phone === rec.phone)
+          );
+          if (nameMatches.length === 1) {
+            existing = nameMatches[0];
+          }
+        }
+
+        if (existing) {
+          if (rec.name && !existing.name) existing.name = rec.name;
+          if (rec.phone) existing.phone = rec.phone;
+          if (rec.id_card && !existing.id_card) existing.id_card = rec.id_card;
+          if (rec.location) existing.location = rec.location;
+          if (rec.remark) existing.remark = rec.remark;
+          merged += 1;
+        } else {
+          list.push({
+            name: rec.name || "",
+            phone: rec.phone || "",
+            id_card: rec.id_card || "",
+            location: rec.location || "",
+            remark: rec.remark || ""
+          });
+          added += 1;
+        }
+      }
+      saveState();
+      return { added, merged, touchedSheets: Array.from(touchedSheets) };
+    }
+
+    const FIXED_FIELDS = [
+      { key: "name", label: "姓名" },
+      { key: "phone", label: "手机号" },
+      { key: "id_card", label: "身份证号" },
+      { key: "location", label: "上车位置" },
+      { key: "remark", label: "备注" }
+    ];
+
+    // --- Zero-dependency Pure JS OOXML .xlsx Exporter (Forced Text @ Format) ---
+    const CRC_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function buildZip(entries) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const entry of entries) {
+        const nameBytes = encoder.encode(entry.name);
+        const dataBytes = encoder.encode(entry.content);
+        const crc = crc32(dataBytes);
+
+        const localHeader = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(localHeader.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, dataBytes.length, true);
+        lv.setUint32(22, dataBytes.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        localHeader.set(nameBytes, 30);
+
+        localParts.push(localHeader, dataBytes);
+
+        const centralHeader = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(centralHeader.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, dataBytes.length, true);
+        cv.setUint32(24, dataBytes.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint32(42, offset, true);
+        centralHeader.set(nameBytes, 46);
+
+        centralParts.push(centralHeader);
+        offset += localHeader.length + dataBytes.length;
+      }
+
+      let centralSize = 0;
+      for (const p of centralParts) centralSize += p.length;
+
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, entries.length, true);
+      ev.setUint16(10, entries.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+
+      const total = offset + centralSize + eocd.length;
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const p of localParts) { out.set(p, pos); pos += p.length; }
+      for (const p of centralParts) { out.set(p, pos); pos += p.length; }
+      out.set(eocd, pos);
+      return out;
+    }
+
+    function xmlEscape(str) {
+      return String(str || "")
+        .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function colLetters(idx) {
+      let n = idx, res = "";
+      while (n > 0) {
+        const rem = (n - 1) % 26;
+        res = String.fromCharCode(65 + rem) + res;
+        n = Math.floor((n - 1) / 26);
+      }
+      return res;
+    }
+
+    function displayWidth(text) {
+      let w = 0;
+      for (const ch of String(text || "")) w += ch.charCodeAt(0) > 127 ? 2 : 1;
+      return w;
+    }
+
+    function buildXlsxBytes(sheetName, headers, dataRows, titleText) {
+      const widths = headers.map(h => Math.max(displayWidth(h) + 4, 14));
+      for (const row of dataRows) {
+        row.forEach((v, idx) => {
+          if (idx < widths.length) widths[idx] = Math.min(Math.max(widths[idx], displayWidth(v) + 3), 48);
+        });
+      }
+      const colsXml = widths.map((w, idx) => `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`).join("");
+      const lastCol = colLetters(headers.length);
+      const titleRowCells = headers.map((_h, cIdx) => {
+        const ref = `${colLetters(cIdx + 1)}1`;
+        const cellVal = cIdx === 0 ? titleText : "";
+        return `<c r="${ref}" t="inlineStr" s="3"><is><t xml:space="preserve">${xmlEscape(cellVal)}</t></is></c>`;
+      }).join("");
+      const titleRowXml = `<row r="1" ht="28" customHeight="1">${titleRowCells}</row>`;
+
+      const allRows = [headers, ...dataRows];
+      const bodyRowsXml = allRows.map((row, rIdx) => {
+        const excelRowNum = rIdx + 2;
+        const styleId = rIdx === 0 ? "1" : "2";
+        const cells = row.map((val, cIdx) => {
+          const ref = `${colLetters(cIdx + 1)}${excelRowNum}`;
+          return `<c r="${ref}" t="inlineStr" s="${styleId}"><is><t xml:space="preserve">${xmlEscape(val)}</t></is></c>`;
+        }).join("");
+        return `<row r="${excelRowNum}">${cells}</row>`;
+      }).join("");
+      const mergeXml = headers.length > 1
+        ? `<mergeCells count="1"><mergeCell ref="A1:${lastCol}1"/></mergeCells>`
+        : "";
+
+      const wsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+        `<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
+        `<sheetFormatPr defaultRowHeight="20"/><cols>${colsXml}</cols><sheetData>${titleRowXml}${bodyRowsXml}</sheetData>${mergeXml}</worksheet>`;
+
+      const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+        `<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>` +
+        `<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>` +
+        `<fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills>` +
+        `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>` +
+        `<border><left style="thin"><color rgb="FFD9D9D9"/></left><right style="thin"><color rgb="FFD9D9D9"/></right>` +
+        `<top style="thin"><color rgb="FFD9D9D9"/></top><bottom style="thin"><color rgb="FFD9D9D9"/></bottom><diagonal/></border></borders>` +
+        `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+        `<cellXfs count="4">` +
+        `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+        `<xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"><alignment horizontal="left" vertical="center"/></xf>` +
+        `<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1"><alignment horizontal="left" vertical="center"/></xf>` +
+        `<xf numFmtId="49" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+        `</cellXfs></styleSheet>`;
+
+      const safeName = xmlEscape(sheetName.slice(0, 31) || "用户信息汇总");
+      return buildZip([
+        {
+          name: "[Content_Types].xml",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`
+        },
+        {
+          name: "_rels/.rels",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`
+        },
+        {
+          name: "xl/workbook.xml",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${safeName}" sheetId="1" r:id="rIdSheet1"/></sheets></workbook>`
+        },
+        {
+          name: "xl/_rels/workbook.xml.rels",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdSheet1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`
+        },
+        { name: "xl/styles.xml", content: stylesXml },
+        { name: "xl/worksheets/sheet1.xml", content: wsXml }
+      ]);
+    }
+
+    // --- UI Rendering ---
+    function showStatus(msg) {
+      const box = document.getElementById("statusBox");
+      document.getElementById("statusText").textContent = msg;
+      box.style.display = "flex";
+    }
+
+    function formatDateTime(date) {
+      const pad = n => String(n).padStart(2, "0");
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    function triggerXlsxDownload(sheetName, rows, fileName) {
+      const exportCols = ["签到", "姓名", "手机号", "身份证号", "上车位置", "备注"];
+      const matrix = rows.map(row => [
+        "",
+        row.name || "",
+        row.phone || "",
+        row.id_card || "",
+        row.location || "",
+        row.remark || ""
+      ]);
+      const bytes = buildXlsxBytes("用户信息汇总", exportCols, matrix, sheetName);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function renderHistory() {
+      const list = state.exportHistory || [];
+      document.getElementById("historyTitle").textContent = `4. 导出历史记录（共 ${list.length} 条）`;
+      const container = document.getElementById("historyContainer");
+      if (!list.length) {
+        container.innerHTML = `<div class="empty">暂无导出记录，点击「导出当前表 (.xlsx)」后会自动保存在这里</div>`;
+        return;
+      }
+      let html = `<table><thead><tr><th>#</th><th>导出文件名</th><th>活动名称</th><th>记录数</th><th>导出时间</th><th>操作</th></tr></thead><tbody>`;
+      list.forEach((item, idx) => {
+        html += `<tr>` +
+          `<td>${idx + 1}</td>` +
+          `<td>${xmlEscape(item.fileName)}</td>` +
+          `<td>${xmlEscape(item.sheetName)}</td>` +
+          `<td>${item.count} 条</td>` +
+          `<td>${xmlEscape(item.exportedAt)}</td>` +
+          `<td style="display:flex; gap:6px;">` +
+            `<button class="hist-dl-btn" data-idx="${idx}" style="padding:3px 8px; font-size:12px;">重新下载</button>` +
+            `<button class="hist-restore-btn" data-idx="${idx}" style="padding:3px 8px; font-size:12px;">恢复到表格</button>` +
+            `<button class="del-btn hist-del-btn" data-idx="${idx}">删除</button>` +
+          `</td></tr>`;
+      });
+      html += `</tbody></table>`;
+      container.innerHTML = html;
+
+      container.querySelectorAll(".hist-dl-btn").forEach(btn => {
+        btn.onclick = () => {
+          const item = state.exportHistory[Number(btn.getAttribute("data-idx"))];
+          if (!item) return;
+          triggerXlsxDownload(item.sheetName, item.rows || [], item.fileName);
+          showStatus(`已重新下载 ${item.fileName}`);
+        };
+      });
+
+      container.querySelectorAll(".hist-restore-btn").forEach(btn => {
+        btn.onclick = () => {
+          const item = state.exportHistory[Number(btn.getAttribute("data-idx"))];
+          if (!item) return;
+          if (!confirm(`确定将「${item.fileName}」的 ${item.count} 条记录恢复到「${item.sheetName}」吗？（将覆盖该活动当前内容）`)) return;
+          state.sheets[item.sheetName] = (item.rows || []).map(r => ({ ...r }));
+          state.activeSheet = item.sheetName;
+          saveState();
+          render();
+          showStatus(`已将 ${item.fileName} 恢复到「${item.sheetName}」`);
+        };
+      });
+
+      container.querySelectorAll(".hist-del-btn").forEach(btn => {
+        btn.onclick = () => {
+          state.exportHistory.splice(Number(btn.getAttribute("data-idx")), 1);
+          saveState();
+          renderHistory();
+        };
+      });
+    }
+
+    document.getElementById("statusCloseBtn").onclick = () => {
+      document.getElementById("statusBox").style.display = "none";
+    };
+
+    function render() {
+      const tabsEl = document.getElementById("sheetTabs");
+      tabsEl.innerHTML = "";
+      const names = Object.keys(state.sheets);
+      if (!state.sheets[state.activeSheet]) state.activeSheet = names[0];
+
+      for (const name of names) {
+        const btn = document.createElement("button");
+        btn.className = "tab" + (name === state.activeSheet ? " active" : "");
+        btn.innerHTML = `<span>${xmlEscape(name)}</span><span class="count">${state.sheets[name].length}</span>`;
+        btn.onclick = () => {
+          state.activeSheet = name;
+          saveState();
+          render();
+        };
+        tabsEl.appendChild(btn);
+      }
+
+      const rows = state.sheets[state.activeSheet] || [];
+      document.getElementById("currentTableTitle").textContent = `当前表：${state.activeSheet}（共 ${rows.length} 条）`;
+      const container = document.getElementById("tableContainer");
+      if (!rows.length) {
+        container.innerHTML = `<div class="empty">当前表暂无数据，请在上方粘贴用户信息后点击「识别并添加到表格」</div>`;
+        renderHistory();
+        return;
+      }
+
+      let html = `<table><thead><tr><th>#</th>${FIXED_FIELDS.map(f => `<th>${xmlEscape(f.label)}</th>`).join("")}<th>操作</th></tr></thead><tbody>`;
+      rows.forEach((row, idx) => {
+        html += `<tr><td>${idx + 1}</td>${FIXED_FIELDS.map(f =>
+          `<td class="editable-cell" data-idx="${idx}" data-key="${f.key}" title="点击可直接修改">${xmlEscape(row[f.key] || "")}</td>`
+        ).join("")}<td><button class="del-btn" data-idx="${idx}">删除</button></td></tr>`;
+      });
+      html += `</tbody></table>`;
+      container.innerHTML = html;
+
+      container.querySelectorAll("td.editable-cell").forEach(td => {
+        td.onclick = () => {
+          if (td.querySelector("input")) return;
+          const idx = Number(td.getAttribute("data-idx"));
+          const key = td.getAttribute("data-key");
+          const row = state.sheets[state.activeSheet][idx];
+          const input = document.createElement("input");
+          input.type = "text";
+          input.className = "cell-input";
+          input.value = row[key] || "";
+          td.textContent = "";
+          td.appendChild(input);
+          input.focus();
+          const commit = () => {
+            let val = cleanText(input.value);
+            if (key === "phone") val = normalizePhone(val);
+            else if (key === "id_card") val = normalizeId(val);
+            row[key] = val;
+            saveState();
+            render();
+          };
+          input.onblur = commit;
+          input.onkeydown = (e) => {
+            if (e.key === "Enter") input.blur();
+            else if (e.key === "Escape") render();
+          };
+        };
+      });
+
+      container.querySelectorAll(".del-btn").forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.getAttribute("data-idx"));
+          state.sheets[state.activeSheet].splice(idx, 1);
+          saveState();
+          render();
+        };
+      });
+      renderHistory();
+    }
+
+    document.getElementById("addSheetBtn").onclick = () => {
+      const input = document.getElementById("newSheetInput");
+      const name = cleanTargetName(input.value);
+      if (!name) return;
+      if (!state.sheets[name]) state.sheets[name] = [];
+      state.activeSheet = name;
+      input.value = "";
+      saveState();
+      render();
+    };
+
+    document.getElementById("parseAddBtn").onclick = () => {
+      const textarea = document.getElementById("rawInput");
+      const parsed = parseInputText(textarea.value);
+      if (!parsed.length) {
+        showStatus("未识别到有效文本，请先粘贴数据。");
+        return;
+      }
+      const { added, merged, touchedSheets } = upsertRecords(parsed);
+      if (touchedSheets.length === 1) state.activeSheet = touchedSheets[0];
+      render();
+      showStatus(`已处理 ${parsed.length} 条记录：新增 ${added} 条，合并更新 ${merged} 条，写入表格：${touchedSheets.join("、")}`);
+    };
+
+    document.getElementById("clearInputBtn").onclick = () => {
+      document.getElementById("rawInput").value = "";
+    };
+
+    document.getElementById("demoBtn").onclick = () => {
+      document.getElementById("rawInput").value = [
+        "张三，13465746576，142615199809121618，宋家庄",
+        "110101199001011237 13800138000 李四 望京东",
+        "| 王五 | 310101198805060029 | 13912345678 | 国贸 |",
+        "赵六，13666668888，西直门，表:活动B"
+      ].join("\n");
+    };
+
+    document.getElementById("exportCurrentBtn").onclick = () => {
+      const name = state.activeSheet;
+      const rows = state.sheets[name] || [];
+      if (!rows.length) {
+        showStatus("当前表为空，无法导出。");
+        return;
+      }
+      const now = new Date();
+      const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+      const fileName = `${datePrefix}-${name}.xlsx`;
+      triggerXlsxDownload(name, rows, fileName);
+      if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
+      state.exportHistory.unshift({
+        id: now.getTime(),
+        fileName,
+        sheetName: name,
+        count: rows.length,
+        exportedAt: formatDateTime(now),
+        rows: rows.map(r => ({ ...r }))
+      });
+      if (state.exportHistory.length > 50) state.exportHistory.length = 50;
+      saveState();
+      renderHistory();
+      showStatus(`已导出 ${fileName}（共 ${rows.length} 条，全部采用文本格式防身份证截断）`);
+    };
+
+    document.getElementById("clearHistoryBtn").onclick = () => {
+      if (!(state.exportHistory && state.exportHistory.length)) return;
+      if (!confirm("确定清空所有导出历史记录吗？")) return;
+      state.exportHistory = [];
+      saveState();
+      renderHistory();
+    };
+
+    let historyExpanded = false;
+    function toggleHistory() {
+      historyExpanded = !historyExpanded;
+      document.getElementById("historyContainer").style.display = historyExpanded ? "block" : "none";
+      document.getElementById("toggleHistoryBtn").textContent = historyExpanded ? "收起 ▴" : "展开查看 ▾";
+    }
+    document.getElementById("toggleHistoryBtn").onclick = toggleHistory;
+    document.getElementById("historyTitle").onclick = toggleHistory;
+
+    document.getElementById("clearCurrentBtn").onclick = () => {
+      if (!confirm(`确定清空「${state.activeSheet}」的所有记录吗？`)) return;
+      state.sheets[state.activeSheet] = [];
+      saveState();
+      render();
+    };
+
+    let pendingDeleteSheet = "";
+    const deleteModal = document.getElementById("deleteModal");
+    const deleteModalMsg = document.getElementById("deleteModalMsg");
+
+    function closeDeleteModal() {
+      deleteModal.classList.remove("open");
+      pendingDeleteSheet = "";
+    }
+
+    document.getElementById("deleteSheetBtn").onclick = () => {
+      const names = Object.keys(state.sheets);
+      if (names.length <= 1) {
+        showStatus("至少需要保留一个活动。");
+        return;
+      }
+      const targetName = state.activeSheet;
+      const rowCount = (state.sheets[targetName] || []).length;
+      pendingDeleteSheet = targetName;
+      deleteModalMsg.textContent = rowCount > 0
+        ? `确定删除活动「${targetName}」吗？（内含 ${rowCount} 条数据，删除后无法恢复）`
+        : `确定删除空活动「${targetName}」吗？`;
+      deleteModal.classList.add("open");
+    };
+
+    document.getElementById("deleteCancelBtn").onclick = closeDeleteModal;
+    deleteModal.onclick = (e) => {
+      if (e.target === deleteModal) closeDeleteModal();
+    };
+    document.getElementById("deleteOkBtn").onclick = () => {
+      if (!pendingDeleteSheet) return;
+      const targetName = pendingDeleteSheet;
+      delete state.sheets[targetName];
+      state.activeSheet = Object.keys(state.sheets)[0];
+      saveState();
+      closeDeleteModal();
+      render();
+      showStatus(`已删除活动「${targetName}」`);
+    };
+
+    render();
+  </script>
+</body>
+</html>
