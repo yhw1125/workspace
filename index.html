@@ -495,7 +495,7 @@
           <span id="currentTableTitle">4. 当前表：暂无活动</span>
           <span style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="exitFullscreenBtn" style="display:none;">退出全屏</button>
-            <button class="success" id="exportCurrentBtn">另存带日期版 (.xlsx)</button>
+            <button class="success" id="exportCurrentBtn">归档版本</button>
             <button class="danger" id="clearCurrentBtn">清空当前表</button>
           </span>
         </h2>
@@ -512,13 +512,12 @@
 
       <section class="card">
         <h2 style="margin-bottom:0;">
-          <span id="historyTitle" style="cursor:pointer; user-select:none;">5. 归档历史记录</span>
+          <span id="archiveListTitle" style="cursor:pointer; user-select:none;">5. 归档记录（本地 _导出归档/）</span>
           <span style="display:flex; gap:8px; align-items:center;">
-            <button id="toggleHistoryBtn">展开查看 ▾</button>
-            <button class="danger" id="clearHistoryBtn">清空历史</button>
+            <button id="toggleArchiveBtn">展开查看 ▾</button>
           </span>
         </h2>
-        <div class="table-wrap" id="historyContainer" style="display:none; margin-top:12px; max-height:280px; overflow-y:auto;"></div>
+        <div class="table-wrap" id="archiveListContainer" style="display:none; margin-top:12px; max-height:280px; overflow-y:auto;"></div>
       </section>
     </div>
   </div>
@@ -530,6 +529,17 @@
       <div class="modal-actions">
         <button id="deleteCancelBtn">取消</button>
         <button class="danger" id="deleteOkBtn">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="archiveBindModal">
+    <div class="modal-card">
+      <h3 id="bindModalTitle" style="color: var(--primary);">请先绑定本地文件夹</h3>
+      <p id="bindModalMsg"></p>
+      <div class="modal-actions">
+        <button id="archiveBindCancelBtn">取消</button>
+        <button class="primary" id="archiveBindOkBtn">确认并选择文件夹</button>
       </div>
     </div>
   </div>
@@ -548,6 +558,8 @@
     let dirHandle = null;
     let savedDirHandle = null;
     let diskSyncQueue = Promise.resolve();
+    let archiveFiles = [];
+    let archiveExpanded = false;
 
     const NAME_ALIASES = new Set(["姓名", "名字", "名称", "联系人", "客户姓名", "用户姓名", "真实姓名", "name", "fullname"]);
     const PHONE_ALIASES = new Set(["手机号", "手机号码", "手机", "电话", "电话号码", "联系电话", "联系方式", "tel", "phone", "mobile"]);
@@ -566,7 +578,8 @@
     const ID15_RE = /^\d{15}$/;
     const LIKELY_ID_RE = /^\d{14,18}[\dXx]$/;
     const LIKELY_PHONE_RE = /^(?:0086|86)?1\d{9,11}$/;
-    const PRICE_RE = /^[¥￥]?\d{1,6}(?:\.\d{1,2})?[元块]?$/;
+    const PRICE_RE = /^\d{1,6}(?:\.\d{1,2})?$/;
+    const PRICE_VALID_RE = /^\d+(?:\.\d{1,2})?$/;
     const CN_NAME_RE = /^[\u4e00-\u9fff·•]{2,8}$/;
     const LATIN_NAME_RE = /^[A-Za-z][A-Za-z .'-]{1,29}$/;
     const KV_RE = /^([^\s:：=]{1,20})\s*[:：=]\s*(.+)$/;
@@ -635,12 +648,24 @@
       return "";
     }
 
+    function validatePriceField(price) {
+      if (!price) return "";
+      const hw = toHalfWidth(cleanText(price));
+      if (!PRICE_VALID_RE.test(hw)) {
+        return `价格只能是数字（当前：${price}）`;
+      }
+      return "";
+    }
+
     function validateRecordFields(rec) {
       const errs = [];
       const pErr = validatePhoneField(rec.phone || "");
       if (pErr) errs.push(pErr);
       const iErr = validateIdField(rec.id_card || "");
       if (iErr) errs.push(iErr);
+      const priceVal = (rec.custom && rec.custom["价格"]) || "";
+      const prErr = validatePriceField(priceVal);
+      if (prErr) errs.push(prErr);
       return errs;
     }
 
@@ -952,7 +977,6 @@
                 if (row.remark && !row.custom["备注"]) row.custom["备注"] = row.remark;
               }
             }
-            if (!Array.isArray(parsed.exportHistory)) parsed.exportHistory = [];
             const savedExtras = Array.isArray(parsed.tagPool)
               ? parsed.tagPool.filter(t => !DEFAULT_TAG_POOL.includes(t))
               : [];
@@ -963,7 +987,7 @@
           }
         }
       } catch (_) {}
-      return { activeSheet: "", sheets: {}, sheetTags: {}, tagPool: [...DEFAULT_TAG_POOL], exportHistory: [] };
+      return { activeSheet: "", sheets: {}, sheetTags: {}, tagPool: [...DEFAULT_TAG_POOL] };
     }
 
     let state = loadState();
@@ -1387,6 +1411,135 @@
       }
     }
 
+    async function loadArchiveListFromDisk() {
+      archiveFiles = [];
+      if (!dirHandle) {
+        renderArchiveList();
+        return;
+      }
+      try {
+        const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: false });
+        for await (const [entryName, entryHandle] of archiveDir.entries()) {
+          if (entryHandle.kind !== "file") continue;
+          if (!entryName.toLowerCase().endsWith(".xlsx") || entryName.startsWith("~$")) continue;
+          try {
+            const file = await entryHandle.getFile();
+            archiveFiles.push({
+              fileName: entryName,
+              sheetName: cleanTargetName(entryName.replace(/^\d{8}-/, "")),
+              lastModified: file.lastModified,
+              handle: entryHandle
+            });
+          } catch (_) {}
+        }
+        archiveFiles.sort((a, b) => b.lastModified - a.lastModified);
+      } catch (_) {
+        archiveFiles = [];
+      }
+      renderArchiveList();
+    }
+
+    function removeSheetFromState(targetName) {
+      const deletedTags = (state.sheetTags && state.sheetTags[targetName]) ? [...state.sheetTags[targetName]] : [];
+      delete state.sheets[targetName];
+      if (state.sheetTags) delete state.sheetTags[targetName];
+      if (deletedTags.length && Array.isArray(state.tagPool)) {
+        const stillUsed = new Set();
+        for (const tagList of Object.values(state.sheetTags || {})) {
+          for (const t of (tagList || [])) stillUsed.add(t);
+        }
+        state.tagPool = state.tagPool.filter(t =>
+          DEFAULT_TAG_POOL.includes(t) || !deletedTags.includes(t) || stillUsed.has(t)
+        );
+      }
+      state.activeSheet = Object.keys(state.sheets)[0] || "";
+      if (!state.activeSheet) toggleTableFullscreen(false);
+      saveState();
+    }
+
+    function renderArchiveList() {
+      document.getElementById("archiveListTitle").textContent = `5. 归档记录（共 ${archiveFiles.length} 份）`;
+      const container = document.getElementById("archiveListContainer");
+      if (!dirHandle) {
+        container.innerHTML = `<div class="empty">绑定本地文件夹后，这里会自动展示 _导出归档/ 中的真实归档文件</div>`;
+        return;
+      }
+      if (!archiveFiles.length) {
+        container.innerHTML = `<div class="empty">暂无归档文件，点击「归档版本」后会自动存入 _导出归档/ 并清理工作区</div>`;
+        return;
+      }
+      let html = `<table><thead><tr><th>#</th><th>归档文件名</th><th>活动名称</th><th>归档时间</th><th>操作</th></tr></thead><tbody>`;
+      archiveFiles.forEach((item, idx) => {
+        const timeStr = formatDateTime(new Date(item.lastModified));
+        html += `<tr>` +
+          `<td>${idx + 1}</td>` +
+          `<td>${xmlEscape(item.fileName)}</td>` +
+          `<td>${xmlEscape(item.sheetName)}</td>` +
+          `<td>${xmlEscape(timeStr)}</td>` +
+          `<td style="display:flex; gap:6px;">` +
+            `<button class="arch-restore-btn" data-idx="${idx}" style="padding:3px 8px; font-size:12px;">恢复到工作区</button>` +
+            `<button class="del-btn arch-del-btn" data-idx="${idx}">删除</button>` +
+          `</td></tr>`;
+      });
+      html += `</tbody></table>`;
+      container.innerHTML = html;
+
+      container.querySelectorAll(".arch-restore-btn").forEach(btn => {
+        btn.onclick = async () => {
+          const item = archiveFiles[Number(btn.getAttribute("data-idx"))];
+          if (!item || !dirHandle) return;
+          btn.disabled = true;
+          try {
+            const file = await item.handle.getFile();
+            const buf = await file.arrayBuffer();
+            const parsed = await readXlsxToRecords(buf);
+            let restoreName = item.sheetName || "恢复活动";
+            if (state.sheets[restoreName]) {
+              const fullBase = cleanTargetName(item.fileName);
+              restoreName = !state.sheets[fullBase] ? fullBase : `${restoreName}_2`;
+              let seq = 2;
+              while (state.sheets[restoreName]) {
+                seq += 1;
+                restoreName = `${item.sheetName || "恢复活动"}_${seq}`;
+              }
+            }
+            state.sheets[restoreName] = parsed.records;
+            if (!state.sheetTags || typeof state.sheetTags !== "object") state.sheetTags = {};
+            state.sheetTags[restoreName] = [...parsed.detectedTags];
+            for (const tag of parsed.detectedTags) {
+              if (!state.tagPool.includes(tag)) state.tagPool.push(tag);
+            }
+            state.activeSheet = restoreName;
+            saveState();
+            await writeSheetToDiskNow(restoreName, parsed.records);
+            const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: false });
+            await archiveDir.removeEntry(item.fileName);
+            render();
+            await loadArchiveListFromDisk();
+            showStatus(`已将「${restoreName}」恢复到工作区（共 ${parsed.records.length} 条），并已清理旧归档 ${item.fileName}`);
+          } catch (err) {
+            btn.disabled = false;
+            showStatus(`恢复归档失败：${err.message}`);
+          }
+        };
+      });
+
+      container.querySelectorAll(".arch-del-btn").forEach(btn => {
+        btn.onclick = async () => {
+          const item = archiveFiles[Number(btn.getAttribute("data-idx"))];
+          if (!item || !dirHandle) return;
+          try {
+            const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: false });
+            await archiveDir.removeEntry(item.fileName);
+            await loadArchiveListFromDisk();
+            showStatus(`已删除归档文件 ${item.fileName}`);
+          } catch (err) {
+            showStatus(`删除归档失败：${err.message}`);
+          }
+        };
+      });
+    }
+
     async function loadFolderIntoState(handle) {
       const loadedSheets = {};
       const loadedSheetTags = {};
@@ -1418,6 +1571,7 @@
       saveState();
       updateFolderUi();
       render();
+      await loadArchiveListFromDisk();
     }
 
     function updateFolderUi() {
@@ -1438,7 +1592,7 @@
         badge.textContent = "当前浏览器不支持直连目录（请用 Chrome / Edge）";
         badge.style.background = "#fef3c7";
         badge.style.color = "#92400e";
-        hint.textContent = "当前浏览器不支持直接读写本地文件夹，建议改用电脑版 Chrome 或 Edge；也可使用「导入已有 .xlsx」+「另存带日期版」手动保存文件。";
+        hint.textContent = "当前浏览器不支持直接读写本地文件夹，建议改用电脑版 Chrome 或 Edge；也可使用「导入已有 .xlsx」+「归档版本」手动保存文件。";
         bindBtn.style.display = "none";
         reconnectBtn.style.display = "none";
         refreshBtn.style.display = "none";
@@ -1647,63 +1801,6 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function renderHistory() {
-      const list = state.exportHistory || [];
-      document.getElementById("historyTitle").textContent = `5. 归档历史记录（共 ${list.length} 条）`;
-      const container = document.getElementById("historyContainer");
-      if (!list.length) {
-        container.innerHTML = `<div class="empty">暂无导出记录，点击「导出当前表 (.xlsx)」后会自动保存在这里</div>`;
-        return;
-      }
-      let html = `<table><thead><tr><th>#</th><th>导出文件名</th><th>活动名称</th><th>记录数</th><th>导出时间</th><th>操作</th></tr></thead><tbody>`;
-      list.forEach((item, idx) => {
-        html += `<tr>` +
-          `<td>${idx + 1}</td>` +
-          `<td>${xmlEscape(item.fileName)}</td>` +
-          `<td>${xmlEscape(item.sheetName)}</td>` +
-          `<td>${item.count} 条</td>` +
-          `<td>${xmlEscape(item.exportedAt)}</td>` +
-          `<td style="display:flex; gap:6px;">` +
-            `<button class="hist-dl-btn" data-idx="${idx}" style="padding:3px 8px; font-size:12px;">重新下载</button>` +
-            `<button class="hist-restore-btn" data-idx="${idx}" style="padding:3px 8px; font-size:12px;">恢复到表格</button>` +
-            `<button class="del-btn hist-del-btn" data-idx="${idx}">删除</button>` +
-          `</td></tr>`;
-      });
-      html += `</tbody></table>`;
-      container.innerHTML = html;
-
-      container.querySelectorAll(".hist-dl-btn").forEach(btn => {
-        btn.onclick = () => {
-          const item = state.exportHistory[Number(btn.getAttribute("data-idx"))];
-          if (!item) return;
-          triggerXlsxDownload(item.sheetName, item.rows || [], item.fileName);
-          showStatus(`已重新下载 ${item.fileName}`);
-        };
-      });
-
-      container.querySelectorAll(".hist-restore-btn").forEach(btn => {
-        btn.onclick = async () => {
-          const item = state.exportHistory[Number(btn.getAttribute("data-idx"))];
-          if (!item) return;
-          if (!confirm(`确定将「${item.fileName}」的 ${item.count} 条记录恢复到「${item.sheetName}」吗？（将覆盖该活动当前内容）`)) return;
-          state.sheets[item.sheetName] = (item.rows || []).map(r => ({ ...r }));
-          state.activeSheet = item.sheetName;
-          saveState();
-          render();
-          if (dirHandle) await queueDiskWrite(item.sheetName);
-          showStatus(`已将 ${item.fileName} 恢复到「${item.sheetName}」`);
-        };
-      });
-
-      container.querySelectorAll(".hist-del-btn").forEach(btn => {
-        btn.onclick = () => {
-          state.exportHistory.splice(Number(btn.getAttribute("data-idx")), 1);
-          saveState();
-          renderHistory();
-        };
-      });
-    }
-
     document.getElementById("statusCloseBtn").onclick = () => {
       if (statusTimer) {
         clearTimeout(statusTimer);
@@ -1738,7 +1835,6 @@
         tagBar.style.display = "none";
         document.getElementById("currentTableTitle").textContent = "4. 当前表：暂无活动";
         document.getElementById("tableContainer").innerHTML = `<div class="empty">暂无活动，请先在上方第 2 步输入活动名称并点击「+ 新建活动」</div>`;
-        renderHistory();
         return;
       }
 
@@ -1750,7 +1846,6 @@
       const container = document.getElementById("tableContainer");
       if (!rows.length) {
         container.innerHTML = `<div class="empty">当前表暂无数据，请在上方粘贴用户信息后点击「识别并添加到表格」</div>`;
-        renderHistory();
         return;
       }
 
@@ -1764,6 +1859,7 @@
           let invalidMsg = "";
           if (f.key === "phone") invalidMsg = validatePhoneField(val);
           else if (f.key === "id_card") invalidMsg = validateIdField(val);
+          else if (f.isCustom && f.tagName === "价格") invalidMsg = validatePriceField(val);
           const cls = invalidMsg ? "editable-cell cell-invalid" : "editable-cell";
           const tip = invalidMsg ? `${invalidMsg}（点击修正）` : "点击可直接填写或修改";
           return `<td class="${cls}" data-idx="${idx}" data-fidx="${fIdx}" title="${xmlEscape(tip)}">${xmlEscape(val)}</td>`;
@@ -1803,6 +1899,14 @@
                 render();
                 return;
               }
+            } else if (field.isCustom && field.tagName === "价格") {
+              val = toHalfWidth(val);
+              const err = validatePriceField(val);
+              if (err) {
+                showStatus(`修改未保存：${err}`);
+                render();
+                return;
+              }
             }
             setCellVal(row, field, val);
             saveState();
@@ -1830,7 +1934,6 @@
       if (zoomBtn) {
         zoomBtn.onclick = () => toggleTableFullscreen();
       }
-      renderHistory();
     }
 
     function toggleTableFullscreen(forceState) {
@@ -1932,6 +2035,25 @@
       const input = document.getElementById("newSheetInput");
       const name = cleanTargetName(input.value);
       if (!name) return;
+      if (SUPPORTS_FS_ACCESS && !dirHandle) {
+        if (savedDirHandle) {
+          try {
+            const perm = await savedDirHandle.requestPermission({ mode: "readwrite" });
+            if (perm === "granted") {
+              dirHandle = savedDirHandle;
+              await loadFolderIntoState(dirHandle);
+            }
+          } catch (_) {}
+        }
+        if (!dirHandle) {
+          openBindModal(
+            "请先绑定本地文件夹",
+            `新建活动「${name}」前，请先选择电脑上的本地文件夹。绑定后将自动生成 ${name}.xlsx 并实时落盘，避免数据丢失。`,
+            { type: "create", name }
+          );
+          return;
+        }
+      }
       if (!state.sheets[name]) state.sheets[name] = [];
       state.activeSheet = name;
       input.value = "";
@@ -1991,10 +2113,9 @@
 
     document.getElementById("demoBtn").onclick = () => {
       document.getElementById("rawInput").value = [
-        "张三，13800000001，11010119900101001X，宋家庄",
-        "11010119920202002X 13800000002 李四 望京东",
-        "| 王五 | 11010119930303003X | 13800000003 | 国贸 |",
-        "赵六，13800000006，西直门，表:活动B"
+        "张三，11010119900101001X，13800000001，299，王老师",
+        "李四，11010119920202002X，13800000002，380，张领队",
+        "王五，11010119930303003X，13800000003，299，王老师"
       ].join("\n");
     };
 
@@ -2012,50 +2133,39 @@
       const now = new Date();
       const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
       const fileName = `${datePrefix}-${name}.xlsx`;
-      let savedToArchive = false;
-      if (dirHandle) {
-        try {
-          savedToArchive = await saveArchiveCopyToDisk(name, rows, fileName);
-        } catch (err) {
-          showStatus(`写入 _导出归档/${fileName} 失败，改为浏览器下载：${err.message}`);
+      if (SUPPORTS_FS_ACCESS) {
+        if (!dirHandle && savedDirHandle) {
+          try {
+            const perm = await savedDirHandle.requestPermission({ mode: "readwrite" });
+            if (perm === "granted") {
+              dirHandle = savedDirHandle;
+              updateFolderUi();
+            }
+          } catch (_) {}
         }
-      }
-      if (!savedToArchive) {
+        if (!dirHandle) {
+          openBindModal(
+            "请先绑定本地文件夹",
+            `归档版本会直接保存到本地目录的 _导出归档/${fileName} 中，不走浏览器下载。请先选择本地文件夹。`,
+            { type: "archive", name, fileName }
+          );
+          return;
+        }
+        try {
+          await saveArchiveCopyToDisk(name, rows, fileName);
+          await deleteSheetFromDisk(name);
+          removeSheetFromState(name);
+          render();
+          await loadArchiveListFromDisk();
+          showStatus(`已归档至 _导出归档/${fileName}（共 ${rows.length} 条），并已自动清理工作区「${name}」`);
+        } catch (err) {
+          showStatus(`归档写入 _导出归档/${fileName} 失败：${err.message}`);
+        }
+      } else {
         triggerXlsxDownload(name, rows, fileName);
+        showStatus(`当前浏览器不支持直连目录，已下载 ${fileName}（共 ${rows.length} 条）`);
       }
-      if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
-      state.exportHistory.unshift({
-        id: now.getTime(),
-        fileName,
-        sheetName: name,
-        count: rows.length,
-        exportedAt: formatDateTime(now),
-        rows: rows.map(r => ({ ...r }))
-      });
-      if (state.exportHistory.length > 50) state.exportHistory.length = 50;
-      saveState();
-      renderHistory();
-      showStatus(savedToArchive
-        ? `已自动归档至本地目录 _导出归档/${fileName}（共 ${rows.length} 条）`
-        : `已下载 ${fileName}（共 ${rows.length} 条，全部采用文本格式防身份证截断）`);
     };
-
-    document.getElementById("clearHistoryBtn").onclick = () => {
-      if (!(state.exportHistory && state.exportHistory.length)) return;
-      if (!confirm("确定清空所有导出历史记录吗？")) return;
-      state.exportHistory = [];
-      saveState();
-      renderHistory();
-    };
-
-    let historyExpanded = false;
-    function toggleHistory() {
-      historyExpanded = !historyExpanded;
-      document.getElementById("historyContainer").style.display = historyExpanded ? "block" : "none";
-      document.getElementById("toggleHistoryBtn").textContent = historyExpanded ? "收起 ▴" : "展开查看 ▾";
-    }
-    document.getElementById("toggleHistoryBtn").onclick = toggleHistory;
-    document.getElementById("historyTitle").onclick = toggleHistory;
 
     document.getElementById("clearCurrentBtn").onclick = async () => {
       if (!state.activeSheet) {
@@ -2096,23 +2206,62 @@
     deleteModal.onclick = (e) => {
       if (e.target === deleteModal) closeDeleteModal();
     };
+
+    let pendingBindAction = null;
+    const archiveBindModal = document.getElementById("archiveBindModal");
+    function openBindModal(title, msg, action) {
+      document.getElementById("bindModalTitle").textContent = title;
+      document.getElementById("bindModalMsg").textContent = msg;
+      pendingBindAction = action;
+      archiveBindModal.classList.add("open");
+    }
+    function closeArchiveBindModal() {
+      archiveBindModal.classList.remove("open");
+      pendingBindAction = null;
+    }
+    document.getElementById("archiveBindCancelBtn").onclick = closeArchiveBindModal;
+    archiveBindModal.onclick = (e) => {
+      if (e.target === archiveBindModal) closeArchiveBindModal();
+    };
+    document.getElementById("archiveBindOkBtn").onclick = async () => {
+      const action = pendingBindAction;
+      closeArchiveBindModal();
+      try {
+        const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+        dirHandle = handle;
+        savedDirHandle = handle;
+        await saveDirHandleToIdb(handle);
+        if (action && action.type === "create") {
+          await loadFolderIntoState(handle);
+          if (!state.sheets[action.name]) state.sheets[action.name] = [];
+          state.activeSheet = action.name;
+          document.getElementById("newSheetInput").value = "";
+          saveState();
+          render();
+          await queueDiskWrite(action.name);
+          showStatus(`已绑定目录「${handle.name}/」，并自动创建 ${action.name}.xlsx`);
+        } else if (action && action.type === "archive" && state.sheets[action.name]) {
+          updateFolderUi();
+          const rows = state.sheets[action.name] || [];
+          await saveArchiveCopyToDisk(action.name, rows, action.fileName);
+          await deleteSheetFromDisk(action.name);
+          removeSheetFromState(action.name);
+          render();
+          await loadArchiveListFromDisk();
+          showStatus(`已绑定目录「${handle.name}/」，完成归档 _导出归档/${action.fileName} 并清理工作区`);
+        } else {
+          await loadFolderIntoState(handle);
+        }
+      } catch (err) {
+        if (err && err.name !== "AbortError") {
+          showStatus(`选择文件夹失败：${err.message}`);
+        }
+      }
+    };
     document.getElementById("deleteOkBtn").onclick = async () => {
       if (!pendingDeleteSheet) return;
       const targetName = pendingDeleteSheet;
-      const deletedTags = (state.sheetTags && state.sheetTags[targetName]) ? [...state.sheetTags[targetName]] : [];
-      delete state.sheets[targetName];
-      if (state.sheetTags) delete state.sheetTags[targetName];
-      if (deletedTags.length && Array.isArray(state.tagPool)) {
-        const stillUsed = new Set();
-        for (const tagList of Object.values(state.sheetTags || {})) {
-          for (const t of (tagList || [])) stillUsed.add(t);
-        }
-        state.tagPool = state.tagPool.filter(t =>
-          DEFAULT_TAG_POOL.includes(t) || !deletedTags.includes(t) || stillUsed.has(t)
-        );
-      }
-      state.activeSheet = Object.keys(state.sheets)[0] || "";
-      saveState();
+      removeSheetFromState(targetName);
       closeDeleteModal();
       render();
       if (dirHandle) {
@@ -2212,7 +2361,16 @@
       }
       updateFolderUi();
       render();
+      renderArchiveList();
     }
+
+    function toggleArchiveSection() {
+      archiveExpanded = !archiveExpanded;
+      document.getElementById("archiveListContainer").style.display = archiveExpanded ? "block" : "none";
+      document.getElementById("toggleArchiveBtn").textContent = archiveExpanded ? "收起 ▴" : "展开查看 ▾";
+    }
+    document.getElementById("toggleArchiveBtn").onclick = toggleArchiveSection;
+    document.getElementById("archiveListTitle").onclick = toggleArchiveSection;
 
     function initAuth() {
       let saved = "";
