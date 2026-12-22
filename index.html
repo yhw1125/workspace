@@ -65,6 +65,37 @@
       border-radius: 12px;
       padding: 18px;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      min-width: 0;
+    }
+    .card.fullscreen-card {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      border-radius: 0;
+      margin: 0;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .card.fullscreen-card .table-wrap {
+      flex: 1;
+      overflow: auto;
+    }
+    .zoom-btn {
+      margin-left: 6px;
+      padding: 2px 6px;
+      font-size: 13px;
+      line-height: 1.2;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    .zoom-btn:hover {
+      background: var(--accent-bg);
+      border-color: var(--primary);
     }
     .card h2 {
       margin: 0 0 12px;
@@ -242,6 +273,11 @@
     td.editable-cell:hover {
       background: #eff6ff !important;
     }
+    td.cell-invalid {
+      background: #fef2f2 !important;
+      color: var(--danger);
+      font-weight: 600;
+    }
     .cell-input {
       width: 100%;
       min-width: 80px;
@@ -292,6 +328,74 @@
       margin-top: 6px;
       min-height: 16px;
     }
+    .tag-bar {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .tag-bar-label {
+      color: var(--muted);
+      font-weight: 500;
+      flex-shrink: 0;
+      padding-top: 4px;
+    }
+    .tag-grid {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+      align-items: center;
+    }
+    .tag-chip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      white-space: nowrap;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .tag-chip .tag-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tag-chip.checked {
+      background: var(--accent-bg);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .tag-chip input {
+      margin: 0;
+      cursor: pointer;
+    }
+    .tag-chip .tag-rm {
+      margin-left: 2px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1;
+    }
+    .tag-chip .tag-rm:hover {
+      color: var(--danger);
+    }
     .auth-gate {
       position: fixed;
       inset: 0;
@@ -339,14 +443,30 @@
     <header>
       <div>
         <h1>用户信息自动识别 &amp; Excel 汇总工具</h1>
-        <div class="hint" style="margin-top:4px;">支持乱序粘贴、单行多人、多表自动分表、缺项正常录入、导出强制文本格式防身份证截断</div>
+        <div class="hint" style="margin-top:4px;">直连电脑本地文件夹实时读写 .xlsx · 清理浏览器缓存不丢数据 · 强制文本格式防身份证截断</div>
       </div>
-      <div class="badge">纯浏览器本地处理 · 数据不上传服务器</div>
+      <div class="badge" id="storageBadge">未绑定本地文件夹（临时模式）</div>
     </header>
 
     <div class="grid">
+      <section class="card" id="folderCard">
+        <h2 style="margin-bottom:8px;">
+          <span>1. 本地真实 Excel 文件夹（推荐，防清缓存丢数据）</span>
+          <span style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="primary" id="bindFolderBtn">选择本地文件夹</button>
+            <button id="reconnectFolderBtn" style="display:none;">一键恢复上次文件夹</button>
+            <button id="refreshFolderBtn" style="display:none;">刷新目录</button>
+            <button id="importXlsxBtn">导入已有 .xlsx</button>
+            <input type="file" id="importXlsxInput" accept=".xlsx" style="display:none;" />
+          </span>
+        </h2>
+        <div class="hint" id="folderStatusHint" style="margin-top:0;">
+          请用 Chrome / Edge 点击「选择本地文件夹」绑定电脑上的真实目录：新建活动自动建 .xlsx，录入/修改/删除自动实时保存，清理浏览器缓存绝不丢数据。
+        </div>
+      </section>
+
       <section class="card">
-        <h2>1. 选择或新建目标 Excel 表</h2>
+        <h2>2. 选择或新建目标 Excel 表</h2>
         <div class="toolbar">
           <div class="tabs" id="sheetTabs"></div>
           <input type="text" id="newSheetInput" placeholder="输入新活动名称" style="width:170px;" />
@@ -357,7 +477,7 @@
       </section>
 
       <section class="card">
-        <h2>2. 粘贴任意格式的用户文本</h2>
+        <h2>3. 粘贴任意格式的用户文本</h2>
         <textarea id="rawInput" placeholder="直接粘贴文本，支持任意顺序"></textarea>
         <div class="toolbar" style="margin-top:12px; margin-bottom:0;">
           <button class="primary" id="parseAddBtn">识别并添加到表格</button>
@@ -370,20 +490,29 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card" id="currentTableCard">
         <h2>
-          <span id="currentTableTitle">当前表：活动A</span>
+          <span id="currentTableTitle">4. 当前表：暂无活动</span>
           <span style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="success" id="exportCurrentBtn">导出当前表 (.xlsx)</button>
+            <button id="exitFullscreenBtn" style="display:none;">退出全屏</button>
+            <button class="success" id="exportCurrentBtn">另存带日期版 (.xlsx)</button>
             <button class="danger" id="clearCurrentBtn">清空当前表</button>
           </span>
         </h2>
+        <div class="tag-bar" id="tagBar" style="display:none;">
+          <span class="tag-bar-label">可选扩展列：</span>
+          <div id="tagChipsWrap" class="tag-grid"></div>
+          <div style="margin-left:auto; display:flex; gap:6px; align-items:center; flex-shrink:0; padding-top:1px;">
+            <input type="text" id="customTagInput" placeholder="自定义标签名" style="width:120px; padding:4px 8px; font-size:12px;" />
+            <button id="addCustomTagBtn" style="padding:4px 10px; font-size:12px;">+ 添加标签</button>
+          </div>
+        </div>
         <div class="table-wrap" id="tableContainer"></div>
       </section>
 
       <section class="card">
         <h2 style="margin-bottom:0;">
-          <span id="historyTitle" style="cursor:pointer; user-select:none;">4. 导出历史记录</span>
+          <span id="historyTitle" style="cursor:pointer; user-select:none;">5. 归档历史记录</span>
           <span style="display:flex; gap:8px; align-items:center;">
             <button id="toggleHistoryBtn">展开查看 ▾</button>
             <button class="danger" id="clearHistoryBtn">清空历史</button>
@@ -409,11 +538,26 @@
     const STORAGE_KEY = "user_info_excel_hub_v1";
     const AUTH_STORAGE_KEY = "user_info_excel_auth_v1";
     const EXPECTED_AUTH_HASH = "1479d64fc50fa329";
+    const IDB_NAME = "user_info_excel_fs_v1";
+    const IDB_STORE = "handles";
+    const IDB_DIR_KEY = "workDir";
+    const SUPPORTS_FS_ACCESS = typeof window.showDirectoryPicker === "function";
+    const DEFAULT_TAG_POOL = ["上车位置", "尾款", "住宿", "价格", "保险", "收款人"];
+    const CORE_HEADER_SET = new Set(["签到", "姓名", "手机号", "身份证号"]);
+
+    let dirHandle = null;
+    let savedDirHandle = null;
+    let diskSyncQueue = Promise.resolve();
 
     const NAME_ALIASES = new Set(["姓名", "名字", "名称", "联系人", "客户姓名", "用户姓名", "真实姓名", "name", "fullname"]);
     const PHONE_ALIASES = new Set(["手机号", "手机号码", "手机", "电话", "电话号码", "联系电话", "联系方式", "tel", "phone", "mobile"]);
     const ID_ALIASES = new Set(["身份证号", "身份证号码", "身份证", "证件号", "证件号码", "idcard", "idnumber", "identity", "idno"]);
     const LOCATION_ALIASES = new Set(["上车位置", "上车地点", "上车地", "上车点", "乘车点", "乘车地点", "集合地", "集合点", "集合地点", "集合位置", "地点", "位置", "地址", "location"]);
+    const PRICE_ALIASES = new Set(["价格", "费用", "金额", "单价", "总价", "团费", "价钱", "price", "amount", "fee"]);
+    const PAYEE_ALIASES = new Set(["收款人", "收款", "收款方", "收费人", "经手人", "收钱人", "payee"]);
+    const BALANCE_ALIASES = new Set(["尾款", "余款", "待付"]);
+    const STAY_ALIASES = new Set(["住宿", "房型", "酒店", "房间"]);
+    const INSURANCE_ALIASES = new Set(["保险", "保单"]);
     const REMARK_ALIASES = new Set(["备注", "说明", "其他", "其他信息", "remark", "note", "notes"]);
     const TARGET_ALIASES = new Set(["excel", "excel名", "excel名称", "目标表", "目标文件", "目标excel", "表", "表名", "文件名", "文件", "file", "target"]);
 
@@ -422,6 +566,7 @@
     const ID15_RE = /^\d{15}$/;
     const LIKELY_ID_RE = /^\d{14,18}[\dXx]$/;
     const LIKELY_PHONE_RE = /^(?:0086|86)?1\d{9,11}$/;
+    const PRICE_RE = /^[¥￥]?\d{1,6}(?:\.\d{1,2})?[元块]?$/;
     const CN_NAME_RE = /^[\u4e00-\u9fff·•]{2,8}$/;
     const LATIN_NAME_RE = /^[A-Za-z][A-Za-z .'-]{1,29}$/;
     const KV_RE = /^([^\s:：=]{1,20})\s*[:：=]\s*(.+)$/;
@@ -474,6 +619,31 @@
       return cleanText(raw).replace(/^(姓名|名字|联系人|客户姓名|用户姓名)\s*[:：]\s*/, "").replace(/\s+/g, " ").trim();
     }
 
+    function validatePhoneField(phone) {
+      if (!phone) return "";
+      if (!CN_MOBILE_RE.test(phone)) {
+        return `手机号需为11位有效手机号（当前${phone.length}位：${phone}）`;
+      }
+      return "";
+    }
+
+    function validateIdField(idCard) {
+      if (!idCard) return "";
+      if (!ID18_RE.test(idCard)) {
+        return `身份证号需为18位（当前${idCard.length}位：${idCard}）`;
+      }
+      return "";
+    }
+
+    function validateRecordFields(rec) {
+      const errs = [];
+      const pErr = validatePhoneField(rec.phone || "");
+      if (pErr) errs.push(pErr);
+      const iErr = validateIdField(rec.id_card || "");
+      if (iErr) errs.push(iErr);
+      return errs;
+    }
+
     function cleanTargetName(raw) {
       return stripQuotes(raw).replace(/\.xlsx$/i, "").replace(/[<>:"/\\|?*]+/g, "_").trim();
     }
@@ -524,6 +694,22 @@
       return expanded;
     }
 
+    function resolveCustomKey(keyText) {
+      const nk = normHeaderKey(keyText);
+      if (LOCATION_ALIASES.has(nk)) return "上车位置";
+      if (PRICE_ALIASES.has(nk)) return "价格";
+      if (PAYEE_ALIASES.has(nk)) return "收款人";
+      if (BALANCE_ALIASES.has(nk)) return "尾款";
+      if (STAY_ALIASES.has(nk)) return "住宿";
+      if (INSURANCE_ALIASES.has(nk)) return "保险";
+      if (REMARK_ALIASES.has(nk)) return "备注";
+      if (Array.isArray(state.tagPool)) {
+        const matched = state.tagPool.find(t => normHeaderKey(t) === nk);
+        if (matched) return matched;
+      }
+      return "";
+    }
+
     function classifyToken(token) {
       if (EMPTY_KV_RE.test(token)) return { kind: "ignore", val: "" };
       const kv = token.match(KV_RE);
@@ -534,10 +720,10 @@
         if (NAME_ALIASES.has(nk)) return { kind: "name", val: valText };
         if (PHONE_ALIASES.has(nk)) return { kind: "phone", val: valText };
         if (ID_ALIASES.has(nk)) return { kind: "id_card", val: valText };
-        if (LOCATION_ALIASES.has(nk)) return { kind: "location", val: valText };
-        if (REMARK_ALIASES.has(nk)) return { kind: "remark", val: valText };
         if (TARGET_ALIASES.has(nk)) return { kind: "target", val: resolveSheetToken(valText) || cleanTargetName(valText) };
-        return { kind: "remark", val: `${keyText}:${valText}` };
+        const customTag = resolveCustomKey(keyText);
+        if (customTag) return { kind: "custom", tag: customTag, val: valText };
+        return { kind: "custom", tag: "备注", val: `${keyText}:${valText}` };
       }
       if (XLSX_RE.test(token)) return { kind: "target", val: token };
       const resolvedSheet = resolveSheetToken(token);
@@ -546,13 +732,14 @@
       if (ID18_RE.test(nid) || ID15_RE.test(nid) || LIKELY_ID_RE.test(nid)) return { kind: "id_card", val: token };
       const nph = normalizePhone(token);
       if (CN_MOBILE_RE.test(nph) || LIKELY_PHONE_RE.test(nph)) return { kind: "phone", val: token };
-      if (PLACE_SUFFIX_RE.test(token)) return { kind: "location", val: token };
+      if (PRICE_RE.test(toHalfWidth(token))) return { kind: "custom", tag: "价格", val: toHalfWidth(token) };
+      if (PLACE_SUFFIX_RE.test(token)) return { kind: "custom", tag: "上车位置", val: token };
       if (CN_NAME_RE.test(token) || LATIN_NAME_RE.test(token)) return { kind: "name", val: token };
-      return { kind: "location", val: token };
+      return { kind: "custom", tag: "备注", val: token };
     }
 
     function parseSingleRecordFromTokens(tokens) {
-      const cur = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+      const cur = { name: "", phone: "", id_card: "", custom: {}, target: "" };
       const unlabeled = [];
       const remarkParts = [];
 
@@ -566,10 +753,13 @@
           if (NAME_ALIASES.has(nk) && !cur.name) cur.name = valText;
           else if (PHONE_ALIASES.has(nk) && !cur.phone) cur.phone = valText;
           else if (ID_ALIASES.has(nk) && !cur.id_card) cur.id_card = valText;
-          else if (LOCATION_ALIASES.has(nk) && !cur.location) cur.location = valText;
-          else if (REMARK_ALIASES.has(nk)) remarkParts.push(valText);
           else if (TARGET_ALIASES.has(nk) && !cur.target) cur.target = resolveSheetToken(valText) || cleanTargetName(valText);
-          else remarkParts.push(`${keyText}:${valText}`);
+          else {
+            const customTag = resolveCustomKey(keyText);
+            if (customTag === "备注") remarkParts.push(valText);
+            else if (customTag) cur.custom[customTag] = valText;
+            else remarkParts.push(`${keyText}:${valText}`);
+          }
           continue;
         }
         if (XLSX_RE.test(token) && !cur.target) {
@@ -595,28 +785,37 @@
       }
 
       if (!cur.name && unlabeled.length > 0) {
-        let chosenIdx = unlabeled.findIndex(t => CN_NAME_RE.test(t) && t.length <= 4 && !PLACE_SUFFIX_RE.test(t));
-        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => (CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t)) && !PLACE_SUFFIX_RE.test(t));
-        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t));
-        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => !/^\d+$/.test(t));
+        let chosenIdx = unlabeled.findIndex(t => CN_NAME_RE.test(t) && t.length <= 4 && !PLACE_SUFFIX_RE.test(t) && !PRICE_RE.test(toHalfWidth(t)));
+        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => (CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t)) && !PLACE_SUFFIX_RE.test(t) && !PRICE_RE.test(toHalfWidth(t)));
+        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => (CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t)) && !PRICE_RE.test(toHalfWidth(t)));
+        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => !PRICE_RE.test(toHalfWidth(t)) && !/^\d+$/.test(t));
         if (chosenIdx !== -1) {
           cur.name = unlabeled.splice(chosenIdx, 1)[0];
         }
       }
 
       for (const val of unlabeled) {
-        if (!cur.location) cur.location = val;
-        else remarkParts.push(val);
+        const hw = toHalfWidth(val);
+        if (PRICE_RE.test(hw) && !cur.custom["价格"]) {
+          cur.custom["价格"] = hw;
+        } else if (PLACE_SUFFIX_RE.test(val) && !cur.custom["上车位置"]) {
+          cur.custom["上车位置"] = val;
+        } else if ((CN_NAME_RE.test(val) || LATIN_NAME_RE.test(val)) && !cur.custom["收款人"]) {
+          cur.custom["收款人"] = val;
+        } else if (!cur.custom["上车位置"]) {
+          cur.custom["上车位置"] = val;
+        } else {
+          remarkParts.push(val);
+        }
       }
-      cur.remark = remarkParts.join("；");
+      if (remarkParts.length) cur.custom["备注"] = remarkParts.join("；");
 
-      if (!(cur.name || cur.phone || cur.id_card || cur.location || cur.remark)) return [];
+      if (!(cur.name || cur.phone || cur.id_card || Object.keys(cur.custom).length > 0)) return [];
       return [{
         name: normalizeName(cur.name),
         phone: normalizePhone(cur.phone),
         id_card: normalizeId(cur.id_card),
-        location: cleanText(cur.location),
-        remark: cleanText(cur.remark),
+        custom: cur.custom,
         target: cleanTargetName(cur.target)
       }];
     }
@@ -633,20 +832,19 @@
         return parseSingleRecordFromTokens(tokens);
       }
       const records = [];
-      let cur = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+      let cur = { name: "", phone: "", id_card: "", custom: {}, target: "" };
 
       function flush() {
-        if (cur.name || cur.phone || cur.id_card || cur.location || cur.remark) {
+        if (cur.name || cur.phone || cur.id_card || Object.keys(cur.custom).length > 0) {
           records.push({
             name: normalizeName(cur.name),
             phone: normalizePhone(cur.phone),
             id_card: normalizeId(cur.id_card),
-            location: cleanText(cur.location),
-            remark: cleanText(cur.remark),
+            custom: cur.custom,
             target: cleanTargetName(cur.target)
           });
         }
-        cur = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+        cur = { name: "", phone: "", id_card: "", custom: {}, target: "" };
       }
 
       for (const item of classified) {
@@ -655,11 +853,14 @@
         if (item.kind === "name" || item.kind === "phone" || item.kind === "id_card") {
           if (cur[item.kind] || coreFull) flush();
           cur[item.kind] = item.val;
-        } else if (item.kind === "location") {
-          if (!cur.location) cur.location = item.val;
-          else cur.remark = cur.remark ? `${cur.remark}；${item.val}` : item.val;
-        } else if (item.kind === "remark") {
-          cur.remark = cur.remark ? `${cur.remark}；${item.val}` : item.val;
+        } else if (item.kind === "custom") {
+          if (item.tag === "备注") {
+            cur.custom["备注"] = cur.custom["备注"] ? `${cur.custom["备注"]}；${item.val}` : item.val;
+          } else if (!cur.custom[item.tag]) {
+            cur.custom[item.tag] = item.val;
+          } else {
+            cur.custom["备注"] = cur.custom["备注"] ? `${cur.custom["备注"]}；${item.val}` : item.val;
+          }
         } else if (item.kind === "target") {
           cur.target = item.val;
         }
@@ -670,20 +871,19 @@
 
     function parseInputText(text) {
       const all = [];
-      let verticalBuf = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+      let verticalBuf = { name: "", phone: "", id_card: "", custom: {}, target: "" };
 
       function flushVertical() {
-        if (verticalBuf.name || verticalBuf.phone || verticalBuf.id_card || verticalBuf.location || verticalBuf.remark) {
+        if (verticalBuf.name || verticalBuf.phone || verticalBuf.id_card || Object.keys(verticalBuf.custom).length > 0) {
           all.push({
             name: normalizeName(verticalBuf.name),
             phone: normalizePhone(verticalBuf.phone),
             id_card: normalizeId(verticalBuf.id_card),
-            location: cleanText(verticalBuf.location),
-            remark: cleanText(verticalBuf.remark),
+            custom: verticalBuf.custom,
             target: cleanTargetName(verticalBuf.target)
           });
         }
-        verticalBuf = { name: "", phone: "", id_card: "", location: "", remark: "", target: "" };
+        verticalBuf = { name: "", phone: "", id_card: "", custom: {}, target: "" };
       }
 
       for (const rawLine of String(text || "").split(/\r?\n/)) {
@@ -700,14 +900,24 @@
           if (item.kind === "ignore") {
             if (/[;；]$/.test(trimmed)) flushVertical();
             continue;
-          } else if (item.kind === "name" || item.kind === "phone" || item.kind === "id_card" || item.kind === "target") {
+          } else if (item.kind === "name") {
+            if (verticalBuf.name && !verticalBuf.custom["收款人"] && (verticalBuf.id_card || verticalBuf.phone || verticalBuf.custom["价格"])) {
+              verticalBuf.custom["收款人"] = item.val;
+            } else {
+              if (verticalBuf.name) flushVertical();
+              verticalBuf.name = item.val;
+            }
+          } else if (item.kind === "phone" || item.kind === "id_card" || item.kind === "target") {
             if (verticalBuf[item.kind]) flushVertical();
             verticalBuf[item.kind] = item.val;
-          } else if (item.kind === "location") {
-            if (!verticalBuf.location) verticalBuf.location = item.val;
-            else verticalBuf.remark = verticalBuf.remark ? `${verticalBuf.remark}；${item.val}` : item.val;
-          } else if (item.kind === "remark") {
-            verticalBuf.remark = verticalBuf.remark ? `${verticalBuf.remark}；${item.val}` : item.val;
+          } else if (item.kind === "custom") {
+            if (item.tag === "备注") {
+              verticalBuf.custom["备注"] = verticalBuf.custom["备注"] ? `${verticalBuf.custom["备注"]}；${item.val}` : item.val;
+            } else if (!verticalBuf.custom[item.tag]) {
+              verticalBuf.custom[item.tag] = item.val;
+            } else {
+              verticalBuf.custom["备注"] = verticalBuf.custom["备注"] ? `${verticalBuf.custom["备注"]}；${item.val}` : item.val;
+            }
           }
           if (/[;；]$/.test(trimmed)) flushVertical();
         } else {
@@ -725,26 +935,35 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.sheets && Object.keys(parsed.sheets).length > 0) {
+          if (parsed && parsed.sheets && typeof parsed.sheets === "object") {
             for (const rows of Object.values(parsed.sheets)) {
               for (const row of rows) {
+                if (!row.custom || typeof row.custom !== "object") row.custom = {};
                 if (typeof row.location !== "string") {
                   const extras = row.extras || {};
                   const locKey = Object.keys(extras).find(k => LOCATION_ALIASES.has(normHeaderKey(k)) || k === "附加信息1");
                   row.location = locKey ? (extras[locKey] || "") : "";
                 }
+                if (row.location && !row.custom["上车位置"]) row.custom["上车位置"] = row.location;
                 if (typeof row.remark !== "string") {
                   const extras = row.extras || {};
                   row.remark = extras["备注"] || "";
                 }
+                if (row.remark && !row.custom["备注"]) row.custom["备注"] = row.remark;
               }
             }
             if (!Array.isArray(parsed.exportHistory)) parsed.exportHistory = [];
+            const savedExtras = Array.isArray(parsed.tagPool)
+              ? parsed.tagPool.filter(t => !DEFAULT_TAG_POOL.includes(t))
+              : [];
+            parsed.tagPool = [...DEFAULT_TAG_POOL, ...savedExtras];
+            if (!parsed.sheetTags || typeof parsed.sheetTags !== "object") parsed.sheetTags = {};
+            if (typeof parsed.activeSheet !== "string") parsed.activeSheet = Object.keys(parsed.sheets)[0] || "";
             return parsed;
           }
         }
       } catch (_) {}
-      return { activeSheet: "活动A", sheets: { "活动A": [] }, exportHistory: [] };
+      return { activeSheet: "", sheets: {}, sheetTags: {}, tagPool: [...DEFAULT_TAG_POOL], exportHistory: [] };
     }
 
     let state = loadState();
@@ -793,41 +1012,66 @@
           if (rec.name && !existing.name) existing.name = rec.name;
           if (rec.phone) existing.phone = rec.phone;
           if (rec.id_card && !existing.id_card) existing.id_card = rec.id_card;
-          if (rec.location) existing.location = rec.location;
-          if (rec.remark) existing.remark = rec.remark;
+          if (!existing.custom || typeof existing.custom !== "object") existing.custom = {};
+          if (rec.custom && typeof rec.custom === "object") {
+            for (const [k, v] of Object.entries(rec.custom)) {
+              if (v) existing.custom[k] = v;
+            }
+          }
           merged += 1;
         } else {
+          const customObj = (rec.custom && typeof rec.custom === "object") ? { ...rec.custom } : {};
           list.push({
             name: rec.name || "",
             phone: rec.phone || "",
             id_card: rec.id_card || "",
-            location: rec.location || "",
-            remark: rec.remark || ""
+            custom: customObj
           });
           added += 1;
+        }
+        if (rec.custom && typeof rec.custom === "object") {
+          const activeTags = getActiveTags(sheetName);
+          for (const [k, v] of Object.entries(rec.custom)) {
+            if (!v || k === "备注") continue;
+            if (!state.tagPool.includes(k)) state.tagPool.push(k);
+            if (!activeTags.includes(k)) activeTags.push(k);
+          }
         }
       }
       saveState();
       return { added, merged, touchedSheets: Array.from(touchedSheets) };
     }
 
-    const FIXED_FIELDS = [
-      { key: "name", label: "姓名" },
-      { key: "phone", label: "手机号" },
-      { key: "id_card", label: "身份证号" },
-      { key: "location", label: "上车位置" },
-      { key: "remark", label: "备注" }
-    ];
+    function getActiveTags(sheetName) {
+      if (!state.sheetTags || typeof state.sheetTags !== "object") state.sheetTags = {};
+      if (!Array.isArray(state.sheetTags[sheetName])) state.sheetTags[sheetName] = [];
+      return state.sheetTags[sheetName];
+    }
 
-    function getVisibleFields(rows) {
-      const fields = [
+    function getVisibleFields(sheetName) {
+      const base = [
         { key: "name", label: "姓名" },
-        { key: "phone", label: "手机号" },
-        { key: "id_card", label: "身份证号" }
+        { key: "id_card", label: "身份证号" },
+        { key: "phone", label: "手机号" }
       ];
-      if (rows.some(r => r.location)) fields.push({ key: "location", label: "上车位置" });
-      if (rows.some(r => r.remark)) fields.push({ key: "remark", label: "备注" });
-      return fields;
+      for (const tag of getActiveTags(sheetName)) {
+        base.push({ key: `custom:${tag}`, label: tag, isCustom: true, tagName: tag });
+      }
+      return base;
+    }
+
+    function getCellVal(row, field) {
+      if (field.isCustom) return (row.custom && row.custom[field.tagName]) || "";
+      return row[field.key] || "";
+    }
+
+    function setCellVal(row, field, val) {
+      if (field.isCustom) {
+        if (!row.custom || typeof row.custom !== "object") row.custom = {};
+        row.custom[field.tagName] = val;
+      } else {
+        row[field.key] = val;
+      }
     }
 
     // --- Zero-dependency Pure JS OOXML .xlsx Exporter (Forced Text @ Format) ---
@@ -852,6 +1096,362 @@
       const h1 = crc32(enc.encode("ylhw_salt_1::" + code)).toString(16).padStart(8, "0");
       const h2 = crc32(enc.encode(code + "::ylhw_salt_2")).toString(16).padStart(8, "0");
       return h1 + h2;
+    }
+
+    // --- Zero-dependency Pure JS .xlsx Reader (Supports Excel / WPS / Numbers DEFLATE & STORED) ---
+    function colLettersToIdx(letters) {
+      let res = 0;
+      for (const ch of String(letters || "").toUpperCase()) {
+        res = res * 26 + (ch.charCodeAt(0) - 64);
+      }
+      return res;
+    }
+
+    async function inflateRawBytes(compressedBytes) {
+      if (typeof DecompressionStream !== "function") {
+        throw new Error("当前浏览器不支持解压压缩型 .xlsx，请使用最新版 Chrome 或 Edge");
+      }
+      const stream = new Blob([compressedBytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      const buf = await new Response(stream).arrayBuffer();
+      return new Uint8Array(buf);
+    }
+
+    async function unzipEntries(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let eocdOffset = -1;
+      const minSearch = Math.max(0, bytes.length - 65557);
+      for (let i = bytes.length - 22; i >= minSearch; i--) {
+        if (view.getUint32(i, true) === 0x06054b50) {
+          eocdOffset = i;
+          break;
+        }
+      }
+      if (eocdOffset === -1) throw new Error("不是有效的 .xlsx 文件");
+
+      const cdCount = view.getUint16(eocdOffset + 10, true);
+      const cdOffset = view.getUint32(eocdOffset + 16, true);
+      const decoder = new TextDecoder("utf-8");
+      const files = new Map();
+      let pos = cdOffset;
+
+      for (let i = 0; i < cdCount; i++) {
+        if (view.getUint32(pos, true) !== 0x02014b50) break;
+        const method = view.getUint16(pos + 10, true);
+        const compSize = view.getUint32(pos + 20, true);
+        const nameLen = view.getUint16(pos + 28, true);
+        const extraLen = view.getUint16(pos + 30, true);
+        const commentLen = view.getUint16(pos + 32, true);
+        const localOffset = view.getUint32(pos + 42, true);
+        const name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+        pos += 46 + nameLen + extraLen + commentLen;
+
+        if (name.endsWith("/")) continue;
+        const localNameLen = view.getUint16(localOffset + 26, true);
+        const localExtraLen = view.getUint16(localOffset + 28, true);
+        const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+        const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+        if (method === 0) {
+          files.set(name, rawSlice);
+        } else if (method === 8) {
+          files.set(name, await inflateRawBytes(rawSlice));
+        }
+      }
+      return files;
+    }
+
+    function parseXmlDoc(uint8Bytes) {
+      const text = new TextDecoder("utf-8").decode(uint8Bytes);
+      return new DOMParser().parseFromString(text, "application/xml");
+    }
+
+    async function readXlsxToRecords(arrayBuffer) {
+      const files = await unzipEntries(arrayBuffer);
+      const sharedStrings = [];
+      if (files.has("xl/sharedStrings.xml")) {
+        const ssDoc = parseXmlDoc(files.get("xl/sharedStrings.xml"));
+        for (const si of Array.from(ssDoc.getElementsByTagName("si"))) {
+          const parts = Array.from(si.getElementsByTagName("t")).map(t => t.textContent || "");
+          sharedStrings.push(parts.join(""));
+        }
+      }
+
+      let sheetTarget = "xl/worksheets/sheet1.xml";
+      if (files.has("xl/workbook.xml") && files.has("xl/_rels/workbook.xml.rels")) {
+        const wbDoc = parseXmlDoc(files.get("xl/workbook.xml"));
+        const relsDoc = parseXmlDoc(files.get("xl/_rels/workbook.xml.rels"));
+        const relMap = new Map();
+        for (const rel of Array.from(relsDoc.getElementsByTagName("Relationship"))) {
+          relMap.set(rel.getAttribute("Id"), (rel.getAttribute("Target") || "").replace(/^\/+/, ""));
+        }
+        const firstSheet = wbDoc.getElementsByTagName("sheet")[0];
+        if (firstSheet) {
+          const rid = firstSheet.getAttribute("r:id") || firstSheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+          if (rid && relMap.has(rid)) {
+            const target = relMap.get(rid);
+            sheetTarget = target.startsWith("xl/") ? target : `xl/${target}`;
+          }
+        }
+      }
+      if (!files.has(sheetTarget)) return [];
+
+      const wsDoc = parseXmlDoc(files.get(sheetTarget));
+      const rawRows = [];
+      for (const rowNode of Array.from(wsDoc.getElementsByTagName("row"))) {
+        const cellMap = new Map();
+        let maxCol = 0;
+        for (const cellNode of Array.from(rowNode.getElementsByTagName("c"))) {
+          const ref = cellNode.getAttribute("r") || "";
+          const colMatch = ref.match(/^([A-Za-z]+)/);
+          const colIdx = colMatch ? colLettersToIdx(colMatch[1]) : (maxCol + 1);
+          if (colIdx > maxCol) maxCol = colIdx;
+          const cellType = cellNode.getAttribute("t") || "";
+          let val = "";
+          if (cellType === "s") {
+            const vNode = cellNode.getElementsByTagName("v")[0];
+            if (vNode && vNode.textContent) {
+              const sIdx = Number(vNode.textContent);
+              val = sharedStrings[sIdx] || "";
+            }
+          } else if (cellType === "inlineStr") {
+            const isNode = cellNode.getElementsByTagName("is")[0];
+            if (isNode) {
+              val = Array.from(isNode.getElementsByTagName("t")).map(t => t.textContent || "").join("");
+            }
+          } else {
+            const vNode = cellNode.getElementsByTagName("v")[0];
+            if (vNode && vNode.textContent != null) val = vNode.textContent;
+          }
+          cellMap.set(colIdx, cleanText(val));
+        }
+        const arr = [];
+        for (let c = 1; c <= maxCol; c++) arr.push(cellMap.get(c) || "");
+        if (arr.some(Boolean)) rawRows.push(arr);
+      }
+      if (!rawRows.length) return [];
+
+      // Locate header row (handles row 1 merged title + row 2 header, or row 1 header directly)
+      let headerIdx = -1;
+      for (let i = 0; i < Math.min(rawRows.length, 5); i++) {
+        const matched = rawRows[i].filter(cell => {
+          const nk = normHeaderKey(cell);
+          return NAME_ALIASES.has(nk) || PHONE_ALIASES.has(nk) || ID_ALIASES.has(nk) || nk === "签到";
+        }).length;
+        if (matched >= 2) {
+          headerIdx = i;
+          break;
+        }
+      }
+      if (headerIdx === -1) return [];
+
+      const headers = rawRows[headerIdx];
+      const colMap = { name: -1, phone: -1, id_card: -1 };
+      const extraCols = [];
+      headers.forEach((h, idx) => {
+        const nk = normHeaderKey(h);
+        const label = cleanText(h);
+        if (!label || nk === "签到") return;
+        if (colMap.name === -1 && NAME_ALIASES.has(nk)) colMap.name = idx;
+        else if (colMap.phone === -1 && PHONE_ALIASES.has(nk)) colMap.phone = idx;
+        else if (colMap.id_card === -1 && ID_ALIASES.has(nk)) colMap.id_card = idx;
+        else extraCols.push({ label, idx });
+      });
+
+      const records = [];
+      for (let r = headerIdx + 1; r < rawRows.length; r++) {
+        const row = rawRows[r];
+        const custom = {};
+        for (const ec of extraCols) {
+          const v = cleanText(row[ec.idx] || "");
+          if (v) custom[ec.label] = v;
+        }
+        const rec = {
+          name: colMap.name >= 0 ? normalizeName(row[colMap.name] || "") : "",
+          phone: colMap.phone >= 0 ? normalizePhone(row[colMap.phone] || "") : "",
+          id_card: colMap.id_card >= 0 ? normalizeId(row[colMap.id_card] || "") : "",
+          custom
+        };
+        if (rec.name || rec.phone || rec.id_card || Object.keys(custom).length > 0) {
+          records.push(rec);
+        }
+      }
+      const detectedTags = extraCols
+        .map(ec => ec.label)
+        .filter(label => label !== "备注" || records.some(r => r.custom && r.custom["备注"]));
+      return { records, detectedTags };
+    }
+
+    // --- IndexedDB Handle Persistence + Real Local Folder Sync ---
+    function openHandleDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveDirHandleToIdb(handle) {
+      try {
+        const db = await openHandleDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).put(handle, IDB_DIR_KEY);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (_) {}
+    }
+
+    async function loadDirHandleFromIdb() {
+      try {
+        const db = await openHandleDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).get(IDB_DIR_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function buildSheetXlsxBytes(sheetName, rows) {
+      const tags = getActiveTags(sheetName);
+      const middleTags = tags.filter(t => t !== "备注");
+      const exportCols = ["签到", "姓名", "身份证号", "手机号", ...middleTags, "备注"];
+      const matrix = rows.map(row => [
+        "",
+        row.name || "",
+        row.id_card || "",
+        row.phone || "",
+        ...middleTags.map(t => (row.custom && row.custom[t]) || ""),
+        (row.custom && row.custom["备注"]) || ""
+      ]);
+      return buildXlsxBytes("用户信息汇总", exportCols, matrix, sheetName);
+    }
+
+    async function writeSheetToDiskNow(sheetName, rows) {
+      if (!dirHandle) return;
+      const fileName = `${sheetName}.xlsx`;
+      const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+      const writable = await fileHandle.createWritable();
+      try {
+        const bytes = buildSheetXlsxBytes(sheetName, rows || []);
+        await writable.write(bytes);
+        await writable.close();
+      } catch (err) {
+        try { await writable.abort(); } catch (_) {}
+        throw err;
+      }
+    }
+
+    function queueDiskWrite(sheetName) {
+      if (!dirHandle) return Promise.resolve();
+      const snapshot = (state.sheets[sheetName] || []).map(r => ({ ...r }));
+      diskSyncQueue = diskSyncQueue.then(async () => {
+        try {
+          await writeSheetToDiskNow(sheetName, snapshot);
+          updateFolderUi();
+        } catch (err) {
+          showStatus(`写入 ${sheetName}.xlsx 失败（可能正被 Excel/WPS 打开占用），请关闭该文件后点击「刷新目录」或重试：${err.message}`);
+        }
+      });
+      return diskSyncQueue;
+    }
+
+    async function deleteSheetFromDisk(sheetName) {
+      if (!dirHandle) return;
+      try {
+        await dirHandle.removeEntry(`${sheetName}.xlsx`);
+      } catch (_) {}
+    }
+
+    async function saveArchiveCopyToDisk(sheetName, rows, fileName) {
+      if (!dirHandle) return false;
+      const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: true });
+      const fileHandle = await archiveDir.getFileHandle(fileName, { create: true });
+      const writable = await fileHandle.createWritable();
+      try {
+        await writable.write(buildSheetXlsxBytes(sheetName, rows));
+        await writable.close();
+        return true;
+      } catch (err) {
+        try { await writable.abort(); } catch (_) {}
+        throw err;
+      }
+    }
+
+    async function loadFolderIntoState(handle) {
+      const loadedSheets = {};
+      const loadedSheetTags = {};
+      for await (const [entryName, entryHandle] of handle.entries()) {
+        if (entryHandle.kind !== "file") continue;
+        if (!entryName.toLowerCase().endsWith(".xlsx")) continue;
+        if (entryName.startsWith("~$") || entryName.toLowerCase().endsWith(".bak.xlsx")) continue;
+        const sheetName = entryName.replace(/\.xlsx$/i, "");
+        try {
+          const file = await entryHandle.getFile();
+          const buf = await file.arrayBuffer();
+          const parsed = await readXlsxToRecords(buf);
+          loadedSheets[sheetName] = parsed.records;
+          loadedSheetTags[sheetName] = parsed.detectedTags;
+          for (const tag of parsed.detectedTags) {
+            if (!state.tagPool.includes(tag)) state.tagPool.push(tag);
+          }
+        } catch (err) {
+          console.warn("Read failed:", entryName, err);
+          loadedSheets[sheetName] = [];
+          loadedSheetTags[sheetName] = [];
+        }
+      }
+      state.sheets = loadedSheets;
+      state.sheetTags = loadedSheetTags;
+      if (!state.sheets[state.activeSheet]) {
+        state.activeSheet = Object.keys(state.sheets)[0] || "";
+      }
+      saveState();
+      updateFolderUi();
+      render();
+    }
+
+    function updateFolderUi() {
+      const badge = document.getElementById("storageBadge");
+      const hint = document.getElementById("folderStatusHint");
+      const reconnectBtn = document.getElementById("reconnectFolderBtn");
+      const refreshBtn = document.getElementById("refreshFolderBtn");
+      const bindBtn = document.getElementById("bindFolderBtn");
+      if (dirHandle) {
+        badge.textContent = `已实时同步本地目录：${dirHandle.name}/`;
+        badge.style.background = "#ecfdf5";
+        badge.style.color = "#047857";
+        hint.textContent = `当前已绑定硬盘文件夹「${dirHandle.name}/」：新建活动、添加/修改/删除记录都会实时写入真实 .xlsx，清理浏览器缓存绝不丢数据。`;
+        bindBtn.textContent = "更换文件夹";
+        reconnectBtn.style.display = "none";
+        refreshBtn.style.display = "inline-block";
+      } else if (!SUPPORTS_FS_ACCESS) {
+        badge.textContent = "当前浏览器不支持直连目录（请用 Chrome / Edge）";
+        badge.style.background = "#fef3c7";
+        badge.style.color = "#92400e";
+        hint.textContent = "当前浏览器不支持直接读写本地文件夹，建议改用电脑版 Chrome 或 Edge；也可使用「导入已有 .xlsx」+「另存带日期版」手动保存文件。";
+        bindBtn.style.display = "none";
+        reconnectBtn.style.display = "none";
+        refreshBtn.style.display = "none";
+      } else {
+        badge.textContent = "未绑定本地文件夹（仅浏览器缓存）";
+        badge.style.background = "#fef3c7";
+        badge.style.color = "#92400e";
+        reconnectBtn.style.display = savedDirHandle ? "inline-block" : "none";
+        if (savedDirHandle) {
+          reconnectBtn.textContent = `一键恢复「${savedDirHandle.name}/」`;
+        }
+        refreshBtn.style.display = "none";
+      }
     }
 
     function buildZip(entries) {
@@ -1017,10 +1617,16 @@
     }
 
     // --- UI Rendering ---
+    let statusTimer = null;
     function showStatus(msg) {
       const box = document.getElementById("statusBox");
       document.getElementById("statusText").textContent = msg;
       box.style.display = "flex";
+      if (statusTimer) clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => {
+        box.style.display = "none";
+        statusTimer = null;
+      }, 5000);
     }
 
     function formatDateTime(date) {
@@ -1029,15 +1635,7 @@
     }
 
     function triggerXlsxDownload(sheetName, rows, fileName) {
-      const hasLocation = rows.some(r => r.location);
-      const exportCols = hasLocation
-        ? ["签到", "姓名", "手机号", "身份证号", "上车位置", "备注"]
-        : ["签到", "姓名", "手机号", "身份证号", "备注"];
-      const matrix = rows.map(row => hasLocation
-        ? ["", row.name || "", row.phone || "", row.id_card || "", row.location || "", row.remark || ""]
-        : ["", row.name || "", row.phone || "", row.id_card || "", row.remark || ""]
-      );
-      const bytes = buildXlsxBytes("用户信息汇总", exportCols, matrix, sheetName);
+      const bytes = buildSheetXlsxBytes(sheetName, rows);
       const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -1051,7 +1649,7 @@
 
     function renderHistory() {
       const list = state.exportHistory || [];
-      document.getElementById("historyTitle").textContent = `4. 导出历史记录（共 ${list.length} 条）`;
+      document.getElementById("historyTitle").textContent = `5. 归档历史记录（共 ${list.length} 条）`;
       const container = document.getElementById("historyContainer");
       if (!list.length) {
         container.innerHTML = `<div class="empty">暂无导出记录，点击「导出当前表 (.xlsx)」后会自动保存在这里</div>`;
@@ -1084,7 +1682,7 @@
       });
 
       container.querySelectorAll(".hist-restore-btn").forEach(btn => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const item = state.exportHistory[Number(btn.getAttribute("data-idx"))];
           if (!item) return;
           if (!confirm(`确定将「${item.fileName}」的 ${item.count} 条记录恢复到「${item.sheetName}」吗？（将覆盖该活动当前内容）`)) return;
@@ -1092,6 +1690,7 @@
           state.activeSheet = item.sheetName;
           saveState();
           render();
+          if (dirHandle) await queueDiskWrite(item.sheetName);
           showStatus(`已将 ${item.fileName} 恢复到「${item.sheetName}」`);
         };
       });
@@ -1106,6 +1705,10 @@
     }
 
     document.getElementById("statusCloseBtn").onclick = () => {
+      if (statusTimer) {
+        clearTimeout(statusTimer);
+        statusTimer = null;
+      }
       document.getElementById("statusBox").style.display = "none";
     };
 
@@ -1113,7 +1716,7 @@
       const tabsEl = document.getElementById("sheetTabs");
       tabsEl.innerHTML = "";
       const names = Object.keys(state.sheets);
-      if (!state.sheets[state.activeSheet]) state.activeSheet = names[0];
+      if (!state.sheets[state.activeSheet]) state.activeSheet = names[0] || "";
 
       for (const name of names) {
         const btn = document.createElement("button");
@@ -1127,8 +1730,23 @@
         tabsEl.appendChild(btn);
       }
 
+      const deleteBtn = document.getElementById("deleteSheetBtn");
+      deleteBtn.style.display = state.activeSheet ? "inline-block" : "none";
+      const tagBar = document.getElementById("tagBar");
+
+      if (!state.activeSheet) {
+        tagBar.style.display = "none";
+        document.getElementById("currentTableTitle").textContent = "4. 当前表：暂无活动";
+        document.getElementById("tableContainer").innerHTML = `<div class="empty">暂无活动，请先在上方第 2 步输入活动名称并点击「+ 新建活动」</div>`;
+        renderHistory();
+        return;
+      }
+
+      tagBar.style.display = "flex";
+      renderTagBar(state.activeSheet);
+
       const rows = state.sheets[state.activeSheet] || [];
-      document.getElementById("currentTableTitle").textContent = `当前表：${state.activeSheet}（共 ${rows.length} 条）`;
+      document.getElementById("currentTableTitle").textContent = `4. 当前表：${state.activeSheet}（共 ${rows.length} 条）`;
       const container = document.getElementById("tableContainer");
       if (!rows.length) {
         container.innerHTML = `<div class="empty">当前表暂无数据，请在上方粘贴用户信息后点击「识别并添加到表格」</div>`;
@@ -1136,12 +1754,20 @@
         return;
       }
 
-      const visibleFields = getVisibleFields(rows);
-      let html = `<table><thead><tr><th>#</th>${visibleFields.map(f => `<th>${xmlEscape(f.label)}</th>`).join("")}<th>操作</th></tr></thead><tbody>`;
+      const visibleFields = getVisibleFields(state.activeSheet);
+      const isFull = document.getElementById("currentTableCard").classList.contains("fullscreen-card");
+      const zoomBtnHtml = `<button class="zoom-btn" id="tableZoomBtn" title="${isFull ? "退出全屏" : "全屏显示表格"}">${isFull ? "✕" : "🔍"}</button>`;
+      let html = `<table><thead><tr><th>#</th>${visibleFields.map(f => `<th>${xmlEscape(f.label)}</th>`).join("")}<th>操作${zoomBtnHtml}</th></tr></thead><tbody>`;
       rows.forEach((row, idx) => {
-        html += `<tr><td>${idx + 1}</td>${visibleFields.map(f =>
-          `<td class="editable-cell" data-idx="${idx}" data-key="${f.key}" title="点击可直接修改">${xmlEscape(row[f.key] || "")}</td>`
-        ).join("")}<td><button class="del-btn" data-idx="${idx}">删除</button></td></tr>`;
+        html += `<tr><td>${idx + 1}</td>${visibleFields.map((f, fIdx) => {
+          const val = getCellVal(row, f);
+          let invalidMsg = "";
+          if (f.key === "phone") invalidMsg = validatePhoneField(val);
+          else if (f.key === "id_card") invalidMsg = validateIdField(val);
+          const cls = invalidMsg ? "editable-cell cell-invalid" : "editable-cell";
+          const tip = invalidMsg ? `${invalidMsg}（点击修正）` : "点击可直接填写或修改";
+          return `<td class="${cls}" data-idx="${idx}" data-fidx="${fIdx}" title="${xmlEscape(tip)}">${xmlEscape(val)}</td>`;
+        }).join("")}<td><button class="del-btn" data-idx="${idx}">删除</button></td></tr>`;
       });
       html += `</tbody></table>`;
       container.innerHTML = html;
@@ -1150,21 +1776,37 @@
         td.onclick = () => {
           if (td.querySelector("input")) return;
           const idx = Number(td.getAttribute("data-idx"));
-          const key = td.getAttribute("data-key");
+          const field = visibleFields[Number(td.getAttribute("data-fidx"))];
           const row = state.sheets[state.activeSheet][idx];
           const input = document.createElement("input");
           input.type = "text";
           input.className = "cell-input";
-          input.value = row[key] || "";
+          input.value = getCellVal(row, field);
           td.textContent = "";
           td.appendChild(input);
           input.focus();
           const commit = () => {
             let val = cleanText(input.value);
-            if (key === "phone") val = normalizePhone(val);
-            else if (key === "id_card") val = normalizeId(val);
-            row[key] = val;
+            if (field.key === "phone") {
+              val = normalizePhone(val);
+              const err = validatePhoneField(val);
+              if (err) {
+                showStatus(`修改未保存：${err}`);
+                render();
+                return;
+              }
+            } else if (field.key === "id_card") {
+              val = normalizeId(val);
+              const err = validateIdField(val);
+              if (err) {
+                showStatus(`修改未保存：${err}`);
+                render();
+                return;
+              }
+            }
+            setCellVal(row, field, val);
             saveState();
+            queueDiskWrite(state.activeSheet);
             render();
           };
           input.onblur = commit;
@@ -1180,13 +1822,113 @@
           const idx = Number(btn.getAttribute("data-idx"));
           state.sheets[state.activeSheet].splice(idx, 1);
           saveState();
+          queueDiskWrite(state.activeSheet);
           render();
         };
       });
+      const zoomBtn = document.getElementById("tableZoomBtn");
+      if (zoomBtn) {
+        zoomBtn.onclick = () => toggleTableFullscreen();
+      }
       renderHistory();
     }
 
-    document.getElementById("addSheetBtn").onclick = () => {
+    function toggleTableFullscreen(forceState) {
+      const card = document.getElementById("currentTableCard");
+      const exitBtn = document.getElementById("exitFullscreenBtn");
+      const next = typeof forceState === "boolean" ? forceState : !card.classList.contains("fullscreen-card");
+      card.classList.toggle("fullscreen-card", next);
+      document.body.style.overflow = next ? "hidden" : "";
+      exitBtn.style.display = next ? "inline-block" : "none";
+      const zoomBtn = document.getElementById("tableZoomBtn");
+      if (zoomBtn) {
+        zoomBtn.textContent = next ? "✕" : "🔍";
+        zoomBtn.title = next ? "退出全屏" : "全屏显示表格";
+      }
+    }
+
+    document.getElementById("exitFullscreenBtn").onclick = () => toggleTableFullscreen(false);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.getElementById("currentTableCard").classList.contains("fullscreen-card")) {
+        if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+        toggleTableFullscreen(false);
+      }
+    });
+
+    function renderTagBar(sheetName) {
+      const wrap = document.getElementById("tagChipsWrap");
+      wrap.innerHTML = "";
+      const activeTags = getActiveTags(sheetName);
+      const extraPool = Array.isArray(state.tagPool)
+        ? state.tagPool.filter(t => !DEFAULT_TAG_POOL.includes(t))
+        : [];
+      state.tagPool = [...DEFAULT_TAG_POOL, ...extraPool];
+
+      for (const tag of state.tagPool) {
+        const orderIdx = activeTags.indexOf(tag);
+        const isChecked = orderIdx !== -1;
+        const label = document.createElement("label");
+        label.className = "tag-chip" + (isChecked ? " checked" : "");
+        const isFixed = DEFAULT_TAG_POOL.includes(tag);
+        const orderBadge = isChecked ? ` (${orderIdx + 1})` : "";
+        label.title = tag;
+        label.innerHTML = `<input type="checkbox" ${isChecked ? "checked" : ""} /><span class="tag-text">${xmlEscape(tag)}${orderBadge}</span>${isFixed ? "" : `<span class="tag-rm" title="删除自定义标签">&times;</span>`}`;
+        const checkbox = label.querySelector("input");
+        checkbox.onchange = async () => {
+          const list = getActiveTags(sheetName);
+          if (checkbox.checked) {
+            if (!list.includes(tag)) list.push(tag);
+          } else {
+            const pos = list.indexOf(tag);
+            if (pos !== -1) list.splice(pos, 1);
+          }
+          saveState();
+          render();
+          if (dirHandle) await queueDiskWrite(sheetName);
+        };
+        const rmSpan = label.querySelector(".tag-rm");
+        if (rmSpan) {
+          rmSpan.onclick = async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            state.tagPool = state.tagPool.filter(t => t !== tag);
+            for (const sName of Object.keys(state.sheetTags || {})) {
+              state.sheetTags[sName] = (state.sheetTags[sName] || []).filter(t => t !== tag);
+            }
+            saveState();
+            render();
+            if (dirHandle) await queueDiskWrite(sheetName);
+          };
+        }
+        wrap.appendChild(label);
+      }
+    }
+
+    document.getElementById("addCustomTagBtn").onclick = async () => {
+      const input = document.getElementById("customTagInput");
+      const tagName = cleanText(input.value);
+      if (!tagName) return;
+      if (CORE_HEADER_SET.has(tagName)) {
+        showStatus(`「${tagName}」是内置固定列，无需重复添加。`);
+        return;
+      }
+      if (!Array.isArray(state.tagPool)) state.tagPool = [...DEFAULT_TAG_POOL];
+      if (state.tagPool.includes(tagName)) {
+        showStatus(`标签「${tagName}」已存在。`);
+        return;
+      }
+      state.tagPool.push(tagName);
+      input.value = "";
+      saveState();
+      render();
+      showStatus(`已添加标签「${tagName}」，勾选后即可作为扩展列显示`);
+    };
+
+    document.getElementById("customTagInput").onkeydown = (e) => {
+      if (e.key === "Enter") document.getElementById("addCustomTagBtn").click();
+    };
+
+    document.getElementById("addSheetBtn").onclick = async () => {
       const input = document.getElementById("newSheetInput");
       const name = cleanTargetName(input.value);
       if (!name) return;
@@ -1195,19 +1937,52 @@
       input.value = "";
       saveState();
       render();
+      if (dirHandle) {
+        await queueDiskWrite(name);
+        showStatus(`已在本地文件夹自动创建 ${name}.xlsx`);
+      }
     };
 
-    document.getElementById("parseAddBtn").onclick = () => {
+    document.getElementById("parseAddBtn").onclick = async () => {
       const textarea = document.getElementById("rawInput");
       const parsed = parseInputText(textarea.value);
       if (!parsed.length) {
         showStatus("未识别到有效文本，请先粘贴数据。");
         return;
       }
-      const { added, merged, touchedSheets } = upsertRecords(parsed);
+      const needsActiveSheet = parsed.some(rec => !rec.target);
+      if (needsActiveSheet && !state.activeSheet) {
+        showStatus("请先在上方第 2 步新建一个活动（或在文本末尾指定表名，如 表:活动A）。");
+        document.getElementById("newSheetInput").focus();
+        return;
+      }
+      const validRecs = [];
+      const invalidMsgs = [];
+      parsed.forEach((rec, idx) => {
+        const errs = validateRecordFields(rec);
+        if (errs.length) {
+          const label = rec.name || `第${idx + 1}条`;
+          invalidMsgs.push(`【${label}】${errs.join("；")}`);
+        } else {
+          validRecs.push(rec);
+        }
+      });
+      if (!validRecs.length) {
+        showStatus(`校验未通过，未写入：${invalidMsgs.join(" | ")}`);
+        return;
+      }
+      const { added, merged, touchedSheets } = upsertRecords(validRecs);
       if (touchedSheets.length === 1) state.activeSheet = touchedSheets[0];
       render();
-      showStatus(`已处理 ${parsed.length} 条记录：新增 ${added} 条，合并更新 ${merged} 条，写入表格：${touchedSheets.join("、")}`);
+      for (const sName of touchedSheets) {
+        await queueDiskWrite(sName);
+      }
+      const syncNote = dirHandle ? "（已实时保存到本地 .xlsx）" : "（未绑定本地文件夹，仅保存在浏览器缓存）";
+      if (invalidMsgs.length) {
+        showStatus(`已写入 ${validRecs.length} 条（新增 ${added}，合并 ${merged}），另有 ${invalidMsgs.length} 条校验未通过未写入：${invalidMsgs.join(" | ")}`);
+      } else {
+        showStatus(`已处理 ${validRecs.length} 条记录：新增 ${added} 条，合并更新 ${merged} 条，写入：${touchedSheets.join("、")}${syncNote}`);
+      }
     };
 
     document.getElementById("clearInputBtn").onclick = () => {
@@ -1223,8 +1998,12 @@
       ].join("\n");
     };
 
-    document.getElementById("exportCurrentBtn").onclick = () => {
+    document.getElementById("exportCurrentBtn").onclick = async () => {
       const name = state.activeSheet;
+      if (!name) {
+        showStatus("暂无活动，请先新建活动。");
+        return;
+      }
       const rows = state.sheets[name] || [];
       if (!rows.length) {
         showStatus("当前表为空，无法导出。");
@@ -1233,7 +2012,17 @@
       const now = new Date();
       const datePrefix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
       const fileName = `${datePrefix}-${name}.xlsx`;
-      triggerXlsxDownload(name, rows, fileName);
+      let savedToArchive = false;
+      if (dirHandle) {
+        try {
+          savedToArchive = await saveArchiveCopyToDisk(name, rows, fileName);
+        } catch (err) {
+          showStatus(`写入 _导出归档/${fileName} 失败，改为浏览器下载：${err.message}`);
+        }
+      }
+      if (!savedToArchive) {
+        triggerXlsxDownload(name, rows, fileName);
+      }
       if (!Array.isArray(state.exportHistory)) state.exportHistory = [];
       state.exportHistory.unshift({
         id: now.getTime(),
@@ -1246,7 +2035,9 @@
       if (state.exportHistory.length > 50) state.exportHistory.length = 50;
       saveState();
       renderHistory();
-      showStatus(`已导出 ${fileName}（共 ${rows.length} 条，全部采用文本格式防身份证截断）`);
+      showStatus(savedToArchive
+        ? `已自动归档至本地目录 _导出归档/${fileName}（共 ${rows.length} 条）`
+        : `已下载 ${fileName}（共 ${rows.length} 条，全部采用文本格式防身份证截断）`);
     };
 
     document.getElementById("clearHistoryBtn").onclick = () => {
@@ -1266,10 +2057,15 @@
     document.getElementById("toggleHistoryBtn").onclick = toggleHistory;
     document.getElementById("historyTitle").onclick = toggleHistory;
 
-    document.getElementById("clearCurrentBtn").onclick = () => {
+    document.getElementById("clearCurrentBtn").onclick = async () => {
+      if (!state.activeSheet) {
+        showStatus("暂无活动可清空。");
+        return;
+      }
       if (!confirm(`确定清空「${state.activeSheet}」的所有记录吗？`)) return;
       state.sheets[state.activeSheet] = [];
       saveState();
+      await queueDiskWrite(state.activeSheet);
       render();
     };
 
@@ -1283,9 +2079,8 @@
     }
 
     document.getElementById("deleteSheetBtn").onclick = () => {
-      const names = Object.keys(state.sheets);
-      if (names.length <= 1) {
-        showStatus("至少需要保留一个活动。");
+      if (!state.activeSheet) {
+        showStatus("暂无可删除的活动。");
         return;
       }
       const targetName = state.activeSheet;
@@ -1301,20 +2096,121 @@
     deleteModal.onclick = (e) => {
       if (e.target === deleteModal) closeDeleteModal();
     };
-    document.getElementById("deleteOkBtn").onclick = () => {
+    document.getElementById("deleteOkBtn").onclick = async () => {
       if (!pendingDeleteSheet) return;
       const targetName = pendingDeleteSheet;
+      const deletedTags = (state.sheetTags && state.sheetTags[targetName]) ? [...state.sheetTags[targetName]] : [];
       delete state.sheets[targetName];
-      state.activeSheet = Object.keys(state.sheets)[0];
+      if (state.sheetTags) delete state.sheetTags[targetName];
+      if (deletedTags.length && Array.isArray(state.tagPool)) {
+        const stillUsed = new Set();
+        for (const tagList of Object.values(state.sheetTags || {})) {
+          for (const t of (tagList || [])) stillUsed.add(t);
+        }
+        state.tagPool = state.tagPool.filter(t =>
+          DEFAULT_TAG_POOL.includes(t) || !deletedTags.includes(t) || stillUsed.has(t)
+        );
+      }
+      state.activeSheet = Object.keys(state.sheets)[0] || "";
       saveState();
       closeDeleteModal();
       render();
-      showStatus(`已删除活动「${targetName}」`);
+      if (dirHandle) {
+        await deleteSheetFromDisk(targetName);
+        showStatus(`已删除活动「${targetName}」及本地文件 ${targetName}.xlsx`);
+      } else {
+        showStatus(`已删除活动「${targetName}」`);
+      }
     };
 
-    function unlockApp() {
+    document.getElementById("bindFolderBtn").onclick = async () => {
+      if (!SUPPORTS_FS_ACCESS) {
+        showStatus("当前浏览器不支持绑定本地文件夹，请使用最新版 Chrome 或 Edge。");
+        return;
+      }
+      try {
+        const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+        dirHandle = handle;
+        savedDirHandle = handle;
+        await saveDirHandleToIdb(handle);
+        await loadFolderIntoState(handle);
+        showStatus(`已绑定本地文件夹「${handle.name}/」，共加载 ${Object.keys(state.sheets).length} 个活动 Excel`);
+      } catch (err) {
+        if (err && err.name !== "AbortError") {
+          showStatus(`绑定文件夹失败：${err.message}`);
+        }
+      }
+    };
+
+    document.getElementById("reconnectFolderBtn").onclick = async () => {
+      if (!savedDirHandle) return;
+      try {
+        const perm = await savedDirHandle.requestPermission({ mode: "readwrite" });
+        if (perm !== "granted") {
+          showStatus("未获得文件夹读写权限，请重试。");
+          return;
+        }
+        dirHandle = savedDirHandle;
+        await loadFolderIntoState(dirHandle);
+        showStatus(`已恢复本地文件夹「${dirHandle.name}/」，共加载 ${Object.keys(state.sheets).length} 个活动 Excel`);
+      } catch (err) {
+        showStatus(`恢复文件夹失败：${err.message}`);
+      }
+    };
+
+    document.getElementById("refreshFolderBtn").onclick = async () => {
+      if (!dirHandle) return;
+      await loadFolderIntoState(dirHandle);
+      showStatus(`已从「${dirHandle.name}/」重新加载全部 Excel 文件`);
+    };
+
+    document.getElementById("importXlsxBtn").onclick = () => {
+      document.getElementById("importXlsxInput").click();
+    };
+
+    document.getElementById("importXlsxInput").onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const parsed = await readXlsxToRecords(buf);
+        const sheetName = cleanTargetName(file.name.replace(/^\d{8}-/, ""));
+        const targetSheet = sheetName || state.activeSheet || "导入活动";
+        if (!state.sheets[targetSheet]) state.sheets[targetSheet] = [];
+        const activeTags = getActiveTags(targetSheet);
+        for (const tag of parsed.detectedTags) {
+          if (!state.tagPool.includes(tag)) state.tagPool.push(tag);
+          if (!activeTags.includes(tag)) activeTags.push(tag);
+        }
+        state.activeSheet = targetSheet;
+        const { added, merged } = upsertRecords(parsed.records.map(r => ({ ...r, target: targetSheet })));
+        render();
+        if (dirHandle) await queueDiskWrite(targetSheet);
+        showStatus(`已从 ${file.name} 导入到「${targetSheet}」：新增 ${added} 条，合并 ${merged} 条`);
+      } catch (err) {
+        showStatus(`导入 .xlsx 失败：${err.message}`);
+      } finally {
+        e.target.value = "";
+      }
+    };
+
+    async function unlockApp() {
       document.getElementById("authGate").classList.remove("open");
       document.getElementById("appContainer").style.display = "block";
+      if (SUPPORTS_FS_ACCESS) {
+        savedDirHandle = await loadDirHandleFromIdb();
+        if (savedDirHandle) {
+          try {
+            const perm = await savedDirHandle.queryPermission({ mode: "readwrite" });
+            if (perm === "granted") {
+              dirHandle = savedDirHandle;
+              await loadFolderIntoState(dirHandle);
+              return;
+            }
+          } catch (_) {}
+        }
+      }
+      updateFolderUi();
       render();
     }
 
