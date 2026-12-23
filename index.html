@@ -287,6 +287,53 @@
       border-radius: 4px;
       outline: none;
     }
+    .combo-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 110px;
+    }
+    .combo-wrap .cell-input {
+      padding-right: 26px;
+    }
+    .combo-arrow {
+      position: absolute;
+      right: 2px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 2px 6px;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    .combo-arrow:hover {
+      background: var(--accent-bg);
+      color: var(--primary);
+    }
+    .combo-menu {
+      position: fixed;
+      z-index: 10001;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+      min-width: 120px;
+      padding: 4px;
+    }
+    .combo-item {
+      padding: 6px 10px;
+      font-size: 13px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .combo-item:hover {
+      background: var(--accent-bg);
+      color: var(--primary);
+    }
     .modal-mask {
       position: fixed;
       inset: 0;
@@ -553,7 +600,8 @@
     const IDB_DIR_KEY = "workDir";
     const SUPPORTS_FS_ACCESS = typeof window.showDirectoryPicker === "function";
     const DEFAULT_TAG_POOL = ["上车位置", "尾款", "住宿", "价格", "保险", "收款人"];
-    const CORE_HEADER_SET = new Set(["签到", "姓名", "手机号", "身份证号"]);
+    const PAYEE_PRESETS = ["小亿", "小绿", "桃子"];
+    const CORE_HEADER_SET = new Set(["签到", "姓名", "手机号", "身份证号", "身份证/护照号", "证件号", "护照号"]);
 
     let dirHandle = null;
     let savedDirHandle = null;
@@ -563,7 +611,7 @@
 
     const NAME_ALIASES = new Set(["姓名", "名字", "名称", "联系人", "客户姓名", "用户姓名", "真实姓名", "name", "fullname"]);
     const PHONE_ALIASES = new Set(["手机号", "手机号码", "手机", "电话", "电话号码", "联系电话", "联系方式", "tel", "phone", "mobile"]);
-    const ID_ALIASES = new Set(["身份证号", "身份证号码", "身份证", "证件号", "证件号码", "idcard", "idnumber", "identity", "idno"]);
+    const ID_ALIASES = new Set(["身份证号", "身份证号码", "身份证", "身份证护照号", "护照", "护照号", "护照号码", "证件号", "证件号码", "idcard", "idnumber", "identity", "idno", "passport", "passportno"]);
     const LOCATION_ALIASES = new Set(["上车位置", "上车地点", "上车地", "上车点", "乘车点", "乘车地点", "集合地", "集合点", "集合地点", "集合位置", "地点", "位置", "地址", "location"]);
     const PRICE_ALIASES = new Set(["价格", "费用", "金额", "单价", "总价", "团费", "价钱", "price", "amount", "fee"]);
     const PAYEE_ALIASES = new Set(["收款人", "收款", "收款方", "收费人", "经手人", "收钱人", "payee"]);
@@ -577,9 +625,12 @@
     const ID18_RE = /^\d{17}[\dX]$/;
     const ID15_RE = /^\d{15}$/;
     const LIKELY_ID_RE = /^\d{14,18}[\dXx]$/;
+    const PASSPORT_UNLABELED_RE = /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,15}$/;
+    const PASSPORT_VALID_RE = /^(?:(?=.*[A-Z])(?=.*\d)[A-Z0-9]{6,18}|\d{8,9})$/;
     const LIKELY_PHONE_RE = /^(?:0086|86)?1\d{9,11}$/;
     const PRICE_RE = /^\d{1,6}(?:\.\d{1,2})?$/;
     const PRICE_VALID_RE = /^\d+(?:\.\d{1,2})?$/;
+    const DATE_TOKEN_RE = /^\d{4}[\/\-年.]\d{1,2}[\/\-月.]\d{1,2}日?$/;
     const CN_NAME_RE = /^[\u4e00-\u9fff·•]{2,8}$/;
     const LATIN_NAME_RE = /^[A-Za-z][A-Za-z .'-]{1,29}$/;
     const KV_RE = /^([^\s:：=]{1,20})\s*[:：=]\s*(.+)$/;
@@ -608,7 +659,7 @@
     }
 
     function stripQuotes(val) {
-      return cleanText(val).replace(/^[`"'“”‘’,，、;；]+|[`"'“”‘’,，、;；]+$/g, "").trim();
+      return cleanText(val).replace(/^[`"'“”‘’,，、;；\\]+|[`"'“”‘’,，、;；\\]+$/g, "").trim();
     }
 
     function normHeaderKey(key) {
@@ -624,7 +675,12 @@
     }
 
     function normalizeId(raw) {
-      let text = toHalfWidth(cleanText(raw)).replace(/^(身份证号|身份证号码|身份证|证件号|证件号码|id)\s*[:：]\s*/i, "");
+      let text = toHalfWidth(cleanText(raw)).replace(/^(身份证\/护照号|身份证号|身份证号码|身份证|护照号|护照号码|护照|证件号|证件号码|passport|id)\s*[:：]\s*/i, "");
+      const parts = text.trim().split(/\s+/);
+      if (parts.length === 2 && DATE_TOKEN_RE.test(parts[1])) {
+        const code = parts[0].replace(/[\-_]/g, "").toUpperCase();
+        return `${code} ${parts[1]}`;
+      }
       return text.replace(/[\s\-_]/g, "").toUpperCase();
     }
 
@@ -642,10 +698,34 @@
 
     function validateIdField(idCard) {
       if (!idCard) return "";
-      if (!ID18_RE.test(idCard)) {
-        return `身份证号需为18位（当前${idCard.length}位：${idCard}）`;
+      const parts = cleanText(idCard).split(/\s+/);
+      const baseId = parts[0] || "";
+      const trailingDate = parts[1] || "";
+      if (parts.length === 1 && (ID18_RE.test(baseId) || PASSPORT_VALID_RE.test(baseId))) {
+        return "";
       }
-      return "";
+      if (parts.length === 2 && PASSPORT_VALID_RE.test(baseId) && DATE_TOKEN_RE.test(trailingDate)) {
+        return "";
+      }
+      return `证件号格式有误：身份证需为18位，护照需为6-18位字母数字（当前${idCard.length}位：${idCard}）`;
+    }
+
+    function getGenderFromIdCard(idCard) {
+      const id = cleanText(idCard).toUpperCase();
+      if (!ID18_RE.test(id)) return "";
+      const digit17 = Number(id.charAt(16));
+      return digit17 % 2 === 1 ? "男" : "女";
+    }
+
+    function autoFillGenderForSheet(sheetName) {
+      const rows = state.sheets[sheetName] || [];
+      for (const row of rows) {
+        if (!row.custom || typeof row.custom !== "object") row.custom = {};
+        if (!row.custom["性别"]) {
+          const g = getGenderFromIdCard(row.id_card);
+          if (g) row.custom["性别"] = g;
+        }
+      }
     }
 
     function validatePriceField(price) {
@@ -754,7 +834,7 @@
       const resolvedSheet = resolveSheetToken(token);
       if (resolvedSheet) return { kind: "target", val: resolvedSheet };
       const nid = normalizeId(token);
-      if (ID18_RE.test(nid) || ID15_RE.test(nid) || LIKELY_ID_RE.test(nid)) return { kind: "id_card", val: token };
+      if (ID18_RE.test(nid) || ID15_RE.test(nid) || LIKELY_ID_RE.test(nid) || PASSPORT_UNLABELED_RE.test(nid)) return { kind: "id_card", val: token };
       const nph = normalizePhone(token);
       if (CN_MOBILE_RE.test(nph) || LIKELY_PHONE_RE.test(nph)) return { kind: "phone", val: token };
       if (PRICE_RE.test(toHalfWidth(token))) return { kind: "custom", tag: "价格", val: toHalfWidth(token) };
@@ -797,7 +877,7 @@
           continue;
         }
         const nid = normalizeId(token);
-        if (!cur.id_card && (ID18_RE.test(nid) || ID15_RE.test(nid) || LIKELY_ID_RE.test(nid))) {
+        if (!cur.id_card && (ID18_RE.test(nid) || ID15_RE.test(nid) || LIKELY_ID_RE.test(nid) || PASSPORT_UNLABELED_RE.test(nid))) {
           cur.id_card = token;
           continue;
         }
@@ -810,8 +890,7 @@
       }
 
       if (!cur.name && unlabeled.length > 0) {
-        let chosenIdx = unlabeled.findIndex(t => CN_NAME_RE.test(t) && t.length <= 4 && !PLACE_SUFFIX_RE.test(t) && !PRICE_RE.test(toHalfWidth(t)));
-        if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => (CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t)) && !PLACE_SUFFIX_RE.test(t) && !PRICE_RE.test(toHalfWidth(t)));
+        let chosenIdx = unlabeled.findIndex(t => ((CN_NAME_RE.test(t) && t.length <= 4) || LATIN_NAME_RE.test(t)) && !PLACE_SUFFIX_RE.test(t) && !PRICE_RE.test(toHalfWidth(t)));
         if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => (CN_NAME_RE.test(t) || LATIN_NAME_RE.test(t)) && !PRICE_RE.test(toHalfWidth(t)));
         if (chosenIdx === -1) chosenIdx = unlabeled.findIndex(t => !PRICE_RE.test(toHalfWidth(t)) && !/^\d+$/.test(t));
         if (chosenIdx !== -1) {
@@ -819,16 +898,28 @@
         }
       }
 
+      const remainingText = [];
       for (const val of unlabeled) {
         const hw = toHalfWidth(val);
         if (PRICE_RE.test(hw) && !cur.custom["价格"]) {
           cur.custom["价格"] = hw;
-        } else if (PLACE_SUFFIX_RE.test(val) && !cur.custom["上车位置"]) {
-          cur.custom["上车位置"] = val;
-        } else if ((CN_NAME_RE.test(val) || LATIN_NAME_RE.test(val)) && !cur.custom["收款人"]) {
+        } else if (DATE_TOKEN_RE.test(hw)) {
+          const normBase = normalizeId(cur.id_card);
+          if (normBase && !ID18_RE.test(normBase) && !/\s/.test(normBase)) {
+            cur.id_card = `${normBase} ${hw}`;
+          } else {
+            remarkParts.push(hw);
+          }
+        } else {
+          remainingText.push(val);
+        }
+      }
+      if (remainingText.length > 0 && !cur.custom["上车位置"]) {
+        cur.custom["上车位置"] = remainingText.pop();
+      }
+      for (const val of remainingText) {
+        if ((CN_NAME_RE.test(val) || LATIN_NAME_RE.test(val)) && !cur.custom["收款人"]) {
           cur.custom["收款人"] = val;
-        } else if (!cur.custom["上车位置"]) {
-          cur.custom["上车位置"] = val;
         } else {
           remarkParts.push(val);
         }
@@ -879,7 +970,9 @@
           if (cur[item.kind] || coreFull) flush();
           cur[item.kind] = item.val;
         } else if (item.kind === "custom") {
-          if (item.tag === "备注") {
+          if (item.tag === "备注" && DATE_TOKEN_RE.test(toHalfWidth(item.val)) && cur.id_card && !ID18_RE.test(normalizeId(cur.id_card)) && !/\s/.test(normalizeId(cur.id_card))) {
+            cur.id_card = `${normalizeId(cur.id_card)} ${toHalfWidth(item.val)}`;
+          } else if (item.tag === "备注") {
             cur.custom["备注"] = cur.custom["备注"] ? `${cur.custom["备注"]}；${item.val}` : item.val;
           } else if (!cur.custom[item.tag]) {
             cur.custom[item.tag] = item.val;
@@ -926,8 +1019,8 @@
             if (/[;；]$/.test(trimmed)) flushVertical();
             continue;
           } else if (item.kind === "name") {
-            if (verticalBuf.name && !verticalBuf.custom["收款人"] && (verticalBuf.id_card || verticalBuf.phone || verticalBuf.custom["价格"])) {
-              verticalBuf.custom["收款人"] = item.val;
+            if (verticalBuf.name && !verticalBuf.custom["上车位置"] && (verticalBuf.id_card || verticalBuf.phone || verticalBuf.custom["价格"])) {
+              verticalBuf.custom["上车位置"] = item.val;
             } else {
               if (verticalBuf.name) flushVertical();
               verticalBuf.name = item.val;
@@ -936,7 +1029,9 @@
             if (verticalBuf[item.kind]) flushVertical();
             verticalBuf[item.kind] = item.val;
           } else if (item.kind === "custom") {
-            if (item.tag === "备注") {
+            if (item.tag === "备注" && DATE_TOKEN_RE.test(toHalfWidth(item.val)) && verticalBuf.id_card && !ID18_RE.test(normalizeId(verticalBuf.id_card)) && !/\s/.test(normalizeId(verticalBuf.id_card))) {
+              verticalBuf.id_card = `${normalizeId(verticalBuf.id_card)} ${toHalfWidth(item.val)}`;
+            } else if (item.tag === "备注") {
               verticalBuf.custom["备注"] = verticalBuf.custom["备注"] ? `${verticalBuf.custom["备注"]}；${item.val}` : item.val;
             } else if (!verticalBuf.custom[item.tag]) {
               verticalBuf.custom[item.tag] = item.val;
@@ -1061,6 +1156,9 @@
             if (!activeTags.includes(k)) activeTags.push(k);
           }
         }
+        if (getActiveTags(sheetName).includes("性别")) {
+          autoFillGenderForSheet(sheetName);
+        }
       }
       saveState();
       return { added, merged, touchedSheets: Array.from(touchedSheets) };
@@ -1075,7 +1173,7 @@
     function getVisibleFields(sheetName) {
       const base = [
         { key: "name", label: "姓名" },
-        { key: "id_card", label: "身份证号" },
+        { key: "id_card", label: "身份证/护照号" },
         { key: "phone", label: "手机号" }
       ];
       for (const tag of getActiveTags(sheetName)) {
@@ -1348,7 +1446,7 @@
     function buildSheetXlsxBytes(sheetName, rows) {
       const tags = getActiveTags(sheetName);
       const middleTags = tags.filter(t => t !== "备注");
-      const exportCols = ["签到", "姓名", "身份证号", "手机号", ...middleTags, "备注"];
+      const exportCols = ["签到", "姓名", "身份证/护照号", "手机号", ...middleTags, "备注"];
       const matrix = rows.map(row => [
         "",
         row.name || "",
@@ -1398,7 +1496,7 @@
 
     async function saveArchiveCopyToDisk(sheetName, rows, fileName) {
       if (!dirHandle) return false;
-      const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: true });
+      const archiveDir = await dirHandle.getDirectoryHandle("导出归档", { create: true });
       const fileHandle = await archiveDir.getFileHandle(fileName, { create: true });
       const writable = await fileHandle.createWritable();
       try {
@@ -1411,31 +1509,45 @@
       }
     }
 
+    async function ensureDirWritePermission(handle) {
+      if (!handle) return false;
+      try {
+        let perm = await handle.queryPermission({ mode: "readwrite" });
+        if (perm !== "granted") {
+          perm = await handle.requestPermission({ mode: "readwrite" });
+        }
+        return perm === "granted";
+      } catch (_) {
+        return false;
+      }
+    }
+
     async function loadArchiveListFromDisk() {
       archiveFiles = [];
       if (!dirHandle) {
         renderArchiveList();
         return;
       }
-      try {
-        const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: false });
-        for await (const [entryName, entryHandle] of archiveDir.entries()) {
-          if (entryHandle.kind !== "file") continue;
-          if (!entryName.toLowerCase().endsWith(".xlsx") || entryName.startsWith("~$")) continue;
-          try {
-            const file = await entryHandle.getFile();
-            archiveFiles.push({
-              fileName: entryName,
-              sheetName: cleanTargetName(entryName.replace(/^\d{8}-/, "")),
-              lastModified: file.lastModified,
-              handle: entryHandle
-            });
-          } catch (_) {}
-        }
-        archiveFiles.sort((a, b) => b.lastModified - a.lastModified);
-      } catch (_) {
-        archiveFiles = [];
+      for (const folderName of ["导出归档", "_导出归档"]) {
+        try {
+          const archiveDir = await dirHandle.getDirectoryHandle(folderName, { create: false });
+          for await (const [entryName, entryHandle] of archiveDir.entries()) {
+            if (entryHandle.kind !== "file") continue;
+            if (!entryName.toLowerCase().endsWith(".xlsx") || entryName.startsWith("~$")) continue;
+            try {
+              const file = await entryHandle.getFile();
+              archiveFiles.push({
+                folderName,
+                fileName: entryName,
+                sheetName: cleanTargetName(entryName.replace(/^\d{8}-/, "")),
+                lastModified: file.lastModified,
+                handle: entryHandle
+              });
+            } catch (_) {}
+          }
+        } catch (_) {}
       }
+      archiveFiles.sort((a, b) => b.lastModified - a.lastModified);
       renderArchiveList();
     }
 
@@ -1512,7 +1624,7 @@
             state.activeSheet = restoreName;
             saveState();
             await writeSheetToDiskNow(restoreName, parsed.records);
-            const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: false });
+            const archiveDir = await dirHandle.getDirectoryHandle(item.folderName || "导出归档", { create: false });
             await archiveDir.removeEntry(item.fileName);
             render();
             await loadArchiveListFromDisk();
@@ -1529,7 +1641,7 @@
           const item = archiveFiles[Number(btn.getAttribute("data-idx"))];
           if (!item || !dirHandle) return;
           try {
-            const archiveDir = await dirHandle.getDirectoryHandle("_导出归档", { create: false });
+            const archiveDir = await dirHandle.getDirectoryHandle(item.folderName || "导出归档", { create: false });
             await archiveDir.removeEntry(item.fileName);
             await loadArchiveListFromDisk();
             showStatus(`已删除归档文件 ${item.fileName}`);
@@ -1840,6 +1952,9 @@
 
       tagBar.style.display = "flex";
       renderTagBar(state.activeSheet);
+      if (getActiveTags(state.activeSheet).includes("性别")) {
+        autoFillGenderForSheet(state.activeSheet);
+      }
 
       const rows = state.sheets[state.activeSheet] || [];
       document.getElementById("currentTableTitle").textContent = `4. 当前表：${state.activeSheet}（共 ${rows.length} 条）`;
@@ -1874,49 +1989,95 @@
           const idx = Number(td.getAttribute("data-idx"));
           const field = visibleFields[Number(td.getAttribute("data-fidx"))];
           const row = state.sheets[state.activeSheet][idx];
+          const isPayeeField = Boolean(field.isCustom && field.tagName === "收款人");
           const input = document.createElement("input");
           input.type = "text";
           input.className = "cell-input";
           input.value = getCellVal(row, field);
+          if (isPayeeField) input.placeholder = "选择或手填";
           td.textContent = "";
-          td.appendChild(input);
-          input.focus();
-          const commit = () => {
-            let val = cleanText(input.value);
+          let activeMenu = null;
+          const closeMenu = () => {
+            if (activeMenu) {
+              activeMenu.remove();
+              activeMenu = null;
+            }
+          };
+          let committed = false;
+          const commit = (overrideVal) => {
+            if (committed) return;
+            committed = true;
+            closeMenu();
+            let val = cleanText(overrideVal !== undefined ? overrideVal : input.value);
             if (field.key === "phone") {
-              val = normalizePhone(val);
-              const err = validatePhoneField(val);
-              if (err) {
-                showStatus(`修改未保存：${err}`);
-                render();
-                return;
-              }
+              val = toHalfWidth(val);
             } else if (field.key === "id_card") {
-              val = normalizeId(val);
-              const err = validateIdField(val);
-              if (err) {
-                showStatus(`修改未保存：${err}`);
-                render();
-                return;
-              }
+              val = toHalfWidth(val).toUpperCase();
             } else if (field.isCustom && field.tagName === "价格") {
               val = toHalfWidth(val);
-              const err = validatePriceField(val);
-              if (err) {
-                showStatus(`修改未保存：${err}`);
-                render();
-                return;
-              }
             }
             setCellVal(row, field, val);
+            if (field.key === "id_card" && getActiveTags(state.activeSheet).includes("性别")) {
+              if (!row.custom || typeof row.custom !== "object") row.custom = {};
+              if (!row.custom["性别"]) {
+                const g = getGenderFromIdCard(val);
+                if (g) row.custom["性别"] = g;
+              }
+            }
             saveState();
             queueDiskWrite(state.activeSheet);
             render();
           };
-          input.onblur = commit;
+
+          if (isPayeeField) {
+            const wrap = document.createElement("div");
+            wrap.className = "combo-wrap";
+            const arrowBtn = document.createElement("button");
+            arrowBtn.type = "button";
+            arrowBtn.className = "combo-arrow";
+            arrowBtn.title = "选择收款人";
+            arrowBtn.textContent = "▾";
+            const openMenu = () => {
+              closeMenu();
+              const rect = wrap.getBoundingClientRect();
+              const menu = document.createElement("div");
+              menu.className = "combo-menu";
+              menu.style.left = `${rect.left}px`;
+              menu.style.top = `${rect.bottom + 4}px`;
+              menu.style.minWidth = `${Math.max(rect.width, 120)}px`;
+              for (const preset of PAYEE_PRESETS) {
+                const opt = document.createElement("div");
+                opt.className = "combo-item";
+                opt.textContent = preset;
+                opt.onmousedown = (ev) => {
+                  ev.preventDefault();
+                  commit(preset);
+                };
+                menu.appendChild(opt);
+              }
+              document.body.appendChild(menu);
+              activeMenu = menu;
+            };
+            arrowBtn.onmousedown = (ev) => {
+              ev.preventDefault();
+              if (activeMenu) closeMenu();
+              else openMenu();
+            };
+            wrap.appendChild(input);
+            wrap.appendChild(arrowBtn);
+            td.appendChild(wrap);
+          } else {
+            td.appendChild(input);
+          }
+          input.focus();
+          input.onblur = () => commit();
           input.onkeydown = (e) => {
             if (e.key === "Enter") input.blur();
-            else if (e.key === "Escape") render();
+            else if (e.key === "Escape") {
+              committed = true;
+              closeMenu();
+              render();
+            }
           };
         };
       });
@@ -1981,6 +2142,7 @@
           const list = getActiveTags(sheetName);
           if (checkbox.checked) {
             if (!list.includes(tag)) list.push(tag);
+            if (tag === "性别") autoFillGenderForSheet(sheetName);
           } else {
             const pos = list.indexOf(tag);
             if (pos !== -1) list.splice(pos, 1);
@@ -2113,9 +2275,9 @@
 
     document.getElementById("demoBtn").onclick = () => {
       document.getElementById("rawInput").value = [
-        "张三，11010119900101001X，13800000001，299，王老师",
-        "李四，11010119920202002X，13800000002，380，张领队",
-        "王五，11010119930303003X，13800000003，299，王老师"
+        "张三，11010119900101001X，13800000001，299，望京东",
+        "李四，11010119920202002X，13800000002，380，宋家庄",
+        "王五，11010119930303003X，13800000003，299，国贸"
       ].join("\n");
     };
 
@@ -2135,18 +2297,18 @@
       const fileName = `${datePrefix}-${name}.xlsx`;
       if (SUPPORTS_FS_ACCESS) {
         if (!dirHandle && savedDirHandle) {
-          try {
-            const perm = await savedDirHandle.requestPermission({ mode: "readwrite" });
-            if (perm === "granted") {
-              dirHandle = savedDirHandle;
-              updateFolderUi();
-            }
-          } catch (_) {}
+          if (await ensureDirWritePermission(savedDirHandle)) {
+            dirHandle = savedDirHandle;
+            updateFolderUi();
+          }
+        } else if (dirHandle) {
+          const ok = await ensureDirWritePermission(dirHandle);
+          if (!ok) dirHandle = null;
         }
         if (!dirHandle) {
           openBindModal(
             "请先绑定本地文件夹",
-            `归档版本会直接保存到本地目录的 _导出归档/${fileName} 中，不走浏览器下载。请先选择本地文件夹。`,
+            `归档版本会直接保存到本地目录的 导出归档/${fileName} 中，不走浏览器下载。请选择一个普通子文件夹（如 桌面/活动名单）。`,
             { type: "archive", name, fileName }
           );
           return;
@@ -2157,9 +2319,17 @@
           removeSheetFromState(name);
           render();
           await loadArchiveListFromDisk();
-          showStatus(`已归档至 _导出归档/${fileName}（共 ${rows.length} 条），并已自动清理工作区「${name}」`);
+          showStatus(`已归档至 导出归档/${fileName}（共 ${rows.length} 条），并已自动清理工作区「${name}」`);
         } catch (err) {
-          showStatus(`归档写入 _导出归档/${fileName} 失败：${err.message}`);
+          if (err && err.name === "NotAllowedError") {
+            openBindModal(
+              "当前目录无写入权限",
+              `浏览器限制了当前目录的写入权限（请勿直接选择整个「桌面」或「下载」根目录）。请点击确认重新选择一个普通子文件夹（如 桌面/野狼户外名单）来完成归档。`,
+              { type: "archive", name, fileName }
+            );
+          } else {
+            showStatus(`归档写入 导出归档/${fileName} 失败：${err.message}`);
+          }
         }
       } else {
         triggerXlsxDownload(name, rows, fileName);
