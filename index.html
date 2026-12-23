@@ -244,6 +244,14 @@
       border-bottom: 1px solid var(--border);
       text-align: left;
       white-space: nowrap;
+      vertical-align: middle;
+    }
+    td.wrap-cell {
+      white-space: normal;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      max-width: 240px;
+      line-height: 1.45;
     }
     th {
       background: #f8fafc;
@@ -269,9 +277,39 @@
     .del-btn:hover { background: #fef2f2; }
     td.editable-cell {
       cursor: text;
+      position: relative;
     }
     td.editable-cell:hover {
       background: #eff6ff !important;
+    }
+    .fill-down-btn {
+      display: none;
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 1px 5px;
+      font-size: 11px;
+      line-height: 1.3;
+      border-radius: 4px;
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: var(--primary);
+      cursor: pointer;
+      z-index: 2;
+    }
+    td.editable-cell:hover .fill-down-btn {
+      display: inline-block;
+    }
+    .fill-down-btn:hover {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    td.fill-preview {
+      background: #dbeafe !important;
+      outline: 1px dashed var(--primary);
+      outline-offset: -1px;
     }
     td.cell-invalid {
       background: #fef2f2 !important;
@@ -280,7 +318,8 @@
     }
     .cell-input {
       width: 100%;
-      min-width: 80px;
+      min-width: 0;
+      max-width: 100%;
       padding: 4px 6px;
       font-size: 13px;
       border: 1px solid var(--primary);
@@ -291,7 +330,8 @@
       position: relative;
       display: flex;
       align-items: center;
-      min-width: 110px;
+      width: 100%;
+      min-width: 0;
     }
     .combo-wrap .cell-input {
       padding-right: 26px;
@@ -1496,16 +1536,26 @@
 
     async function saveArchiveCopyToDisk(sheetName, rows, fileName) {
       if (!dirHandle) return false;
-      const archiveDir = await dirHandle.getDirectoryHandle("导出归档", { create: true });
-      const fileHandle = await archiveDir.getFileHandle(fileName, { create: true });
-      const writable = await fileHandle.createWritable();
+      const bytes = buildSheetXlsxBytes(sheetName, rows);
       try {
-        await writable.write(buildSheetXlsxBytes(sheetName, rows));
+        const archiveDir = await dirHandle.getDirectoryHandle("导出归档", { create: true });
+        const fileHandle = await archiveDir.getFileHandle(fileName, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(bytes);
         await writable.close();
-        return true;
+        return `导出归档/${fileName}`;
       } catch (err) {
-        try { await writable.abort(); } catch (_) {}
-        throw err;
+        const flatName = `归档-${fileName}`;
+        const fileHandle = await dirHandle.getFileHandle(flatName, { create: true });
+        const writable = await fileHandle.createWritable();
+        try {
+          await writable.write(bytes);
+          await writable.close();
+          return flatName;
+        } catch (flatErr) {
+          try { await writable.abort(); } catch (_) {}
+          throw flatErr;
+        }
       }
     }
 
@@ -1528,6 +1578,22 @@
         renderArchiveList();
         return;
       }
+      try {
+        for await (const [entryName, entryHandle] of dirHandle.entries()) {
+          if (entryHandle.kind !== "file") continue;
+          if (!entryName.startsWith("归档-") || !entryName.toLowerCase().endsWith(".xlsx")) continue;
+          try {
+            const file = await entryHandle.getFile();
+            archiveFiles.push({
+              folderName: "",
+              fileName: entryName,
+              sheetName: cleanTargetName(entryName.replace(/^归档-/, "").replace(/^\d{8}-/, "")),
+              lastModified: file.lastModified,
+              handle: entryHandle
+            });
+          } catch (_) {}
+        }
+      } catch (_) {}
       for (const folderName of ["导出归档", "_导出归档"]) {
         try {
           const archiveDir = await dirHandle.getDirectoryHandle(folderName, { create: false });
@@ -1624,8 +1690,12 @@
             state.activeSheet = restoreName;
             saveState();
             await writeSheetToDiskNow(restoreName, parsed.records);
-            const archiveDir = await dirHandle.getDirectoryHandle(item.folderName || "导出归档", { create: false });
-            await archiveDir.removeEntry(item.fileName);
+            if (item.folderName) {
+              const archiveDir = await dirHandle.getDirectoryHandle(item.folderName, { create: false });
+              await archiveDir.removeEntry(item.fileName);
+            } else {
+              await dirHandle.removeEntry(item.fileName);
+            }
             render();
             await loadArchiveListFromDisk();
             showStatus(`已将「${restoreName}」恢复到工作区（共 ${parsed.records.length} 条），并已清理旧归档 ${item.fileName}`);
@@ -1641,8 +1711,12 @@
           const item = archiveFiles[Number(btn.getAttribute("data-idx"))];
           if (!item || !dirHandle) return;
           try {
-            const archiveDir = await dirHandle.getDirectoryHandle(item.folderName || "导出归档", { create: false });
-            await archiveDir.removeEntry(item.fileName);
+            if (item.folderName) {
+              const archiveDir = await dirHandle.getDirectoryHandle(item.folderName, { create: false });
+              await archiveDir.removeEntry(item.fileName);
+            } else {
+              await dirHandle.removeEntry(item.fileName);
+            }
             await loadArchiveListFromDisk();
             showStatus(`已删除归档文件 ${item.fileName}`);
           } catch (err) {
@@ -1658,7 +1732,7 @@
       for await (const [entryName, entryHandle] of handle.entries()) {
         if (entryHandle.kind !== "file") continue;
         if (!entryName.toLowerCase().endsWith(".xlsx")) continue;
-        if (entryName.startsWith("~$") || entryName.toLowerCase().endsWith(".bak.xlsx")) continue;
+        if (entryName.startsWith("~$") || entryName.startsWith("归档-") || entryName.toLowerCase().endsWith(".bak.xlsx")) continue;
         const sheetName = entryName.replace(/\.xlsx$/i, "");
         try {
           const file = await entryHandle.getFile();
@@ -1855,7 +1929,7 @@
         `<cellXfs count="4">` +
         `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
         `<xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"><alignment horizontal="left" vertical="center"/></xf>` +
-        `<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1"><alignment horizontal="left" vertical="center"/></xf>` +
+        `<xf numFmtId="49" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>` +
         `<xf numFmtId="49" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
         `</cellXfs></styleSheet>`;
 
@@ -1975,9 +2049,13 @@
           if (f.key === "phone") invalidMsg = validatePhoneField(val);
           else if (f.key === "id_card") invalidMsg = validateIdField(val);
           else if (f.isCustom && f.tagName === "价格") invalidMsg = validatePriceField(val);
-          const cls = invalidMsg ? "editable-cell cell-invalid" : "editable-cell";
+          const shouldWrap = Boolean(f.isCustom);
+          const cls = ["editable-cell", shouldWrap ? "wrap-cell" : "", invalidMsg ? "cell-invalid" : ""].filter(Boolean).join(" ");
           const tip = invalidMsg ? `${invalidMsg}（点击修正）` : "点击可直接填写或修改";
-          return `<td class="${cls}" data-idx="${idx}" data-fidx="${fIdx}" title="${xmlEscape(tip)}">${xmlEscape(val)}</td>`;
+          const fillBtn = (f.isCustom && val && idx < rows.length - 1)
+            ? `<button type="button" class="fill-down-btn" data-idx="${idx}" data-fidx="${fIdx}" title="按住向下拖拽填充指定行，或单击填充下方所有空行">↓</button>`
+            : "";
+          return `<td class="${cls}" data-idx="${idx}" data-fidx="${fIdx}" title="${xmlEscape(tip)}">${xmlEscape(val)}${fillBtn}</td>`;
         }).join("")}<td><button class="del-btn" data-idx="${idx}">删除</button></td></tr>`;
       });
       html += `</tbody></table>`;
@@ -1986,14 +2064,24 @@
       container.querySelectorAll("td.editable-cell").forEach(td => {
         td.onclick = () => {
           if (td.querySelector("input")) return;
+          const table = td.closest("table");
+          if (table && table.style.tableLayout !== "fixed") {
+            const ths = Array.from(table.querySelectorAll("thead th"));
+            const widths = ths.map(th => th.getBoundingClientRect().width);
+            table.style.width = `${table.getBoundingClientRect().width}px`;
+            ths.forEach((th, i) => { th.style.width = `${widths[i]}px`; });
+            table.style.tableLayout = "fixed";
+          }
           const idx = Number(td.getAttribute("data-idx"));
           const field = visibleFields[Number(td.getAttribute("data-fidx"))];
           const row = state.sheets[state.activeSheet][idx];
           const isPayeeField = Boolean(field.isCustom && field.tagName === "收款人");
           const input = document.createElement("input");
           input.type = "text";
+          input.size = 1;
           input.className = "cell-input";
           input.value = getCellVal(row, field);
+          input.style.width = "100%";
           if (isPayeeField) input.placeholder = "选择或手填";
           td.textContent = "";
           let activeMenu = null;
@@ -2079,6 +2167,81 @@
               render();
             }
           };
+        };
+      });
+
+      container.querySelectorAll(".fill-down-btn").forEach(btn => {
+        btn.onclick = (e) => e.stopPropagation();
+        btn.onmousedown = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const startIdx = Number(btn.getAttribute("data-idx"));
+          const fIdx = Number(btn.getAttribute("data-fidx"));
+          const field = visibleFields[fIdx];
+          const sheetRows = state.sheets[state.activeSheet] || [];
+          const sourceVal = getCellVal(sheetRows[startIdx], field);
+          if (!sourceVal) return;
+
+          const colCells = Array.from(container.querySelectorAll(`td.editable-cell[data-fidx="${fIdx}"]`));
+          let endIdx = startIdx;
+          let dragged = false;
+          const startY = e.clientY;
+
+          const updatePreview = (targetIdx) => {
+            endIdx = Math.max(startIdx, Math.min(sheetRows.length - 1, targetIdx));
+            colCells.forEach(cell => {
+              const rIdx = Number(cell.getAttribute("data-idx"));
+              cell.classList.toggle("fill-preview", rIdx > startIdx && rIdx <= endIdx);
+            });
+          };
+
+          const onMove = (moveEv) => {
+            if (Math.abs(moveEv.clientY - startY) > 6) dragged = true;
+            let hoveredIdx = startIdx;
+            for (const cell of colCells) {
+              const rect = cell.getBoundingClientRect();
+              if (moveEv.clientY >= rect.top) {
+                hoveredIdx = Number(cell.getAttribute("data-idx"));
+              }
+            }
+            updatePreview(hoveredIdx);
+          };
+
+          const onUp = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+            colCells.forEach(cell => cell.classList.remove("fill-preview"));
+
+            if (dragged) {
+              if (endIdx <= startIdx) return;
+              for (let i = startIdx + 1; i <= endIdx; i++) {
+                setCellVal(sheetRows[i], field, sourceVal);
+              }
+              saveState();
+              queueDiskWrite(state.activeSheet);
+              render();
+              showStatus(`已将「${sourceVal}」填充至第 ${startIdx + 2}～${endIdx + 1} 行（共 ${endIdx - startIdx} 行）`);
+            } else {
+              let filled = 0;
+              for (let i = startIdx + 1; i < sheetRows.length; i++) {
+                if (!getCellVal(sheetRows[i], field)) {
+                  setCellVal(sheetRows[i], field, sourceVal);
+                  filled += 1;
+                }
+              }
+              if (filled > 0) {
+                saveState();
+                queueDiskWrite(state.activeSheet);
+                render();
+                showStatus(`已将「${sourceVal}」向下填充到下方 ${filled} 行空行`);
+              } else {
+                showStatus("下方没有空白单元格（可按住 ↓ 向下拖拽覆盖指定行）");
+              }
+            }
+          };
+
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
         };
       });
 
@@ -2314,22 +2477,15 @@
           return;
         }
         try {
-          await saveArchiveCopyToDisk(name, rows, fileName);
+          const savedPath = await saveArchiveCopyToDisk(name, rows, fileName);
           await deleteSheetFromDisk(name);
           removeSheetFromState(name);
           render();
           await loadArchiveListFromDisk();
-          showStatus(`已归档至 导出归档/${fileName}（共 ${rows.length} 条），并已自动清理工作区「${name}」`);
+          showStatus(`已归档至 ${savedPath}（共 ${rows.length} 条），并已自动清理工作区「${name}」`);
         } catch (err) {
-          if (err && err.name === "NotAllowedError") {
-            openBindModal(
-              "当前目录无写入权限",
-              `浏览器限制了当前目录的写入权限（请勿直接选择整个「桌面」或「下载」根目录）。请点击确认重新选择一个普通子文件夹（如 桌面/野狼户外名单）来完成归档。`,
-              { type: "archive", name, fileName }
-            );
-          } else {
-            showStatus(`归档写入 导出归档/${fileName} 失败：${err.message}`);
-          }
+          triggerXlsxDownload(name, rows, fileName);
+          showStatus(`当前浏览器限制本地目录写入，已自动下载归档文件 ${fileName}（共 ${rows.length} 条）`);
         }
       } else {
         triggerXlsxDownload(name, rows, fileName);
@@ -2413,12 +2569,12 @@
         } else if (action && action.type === "archive" && state.sheets[action.name]) {
           updateFolderUi();
           const rows = state.sheets[action.name] || [];
-          await saveArchiveCopyToDisk(action.name, rows, action.fileName);
+          const savedPath = await saveArchiveCopyToDisk(action.name, rows, action.fileName);
           await deleteSheetFromDisk(action.name);
           removeSheetFromState(action.name);
           render();
           await loadArchiveListFromDisk();
-          showStatus(`已绑定目录「${handle.name}/」，完成归档 _导出归档/${action.fileName} 并清理工作区`);
+          showStatus(`已绑定目录「${handle.name}/」，完成归档 ${savedPath} 并清理工作区`);
         } else {
           await loadFolderIntoState(handle);
         }
@@ -2463,17 +2619,36 @@
 
     document.getElementById("reconnectFolderBtn").onclick = async () => {
       if (!savedDirHandle) return;
+      let granted = false;
       try {
         const perm = await savedDirHandle.requestPermission({ mode: "readwrite" });
-        if (perm !== "granted") {
-          showStatus("未获得文件夹读写权限，请重试。");
-          return;
+        if (perm === "granted") {
+          granted = true;
+          dirHandle = savedDirHandle;
+          await loadFolderIntoState(dirHandle);
+          showStatus(`已恢复本地文件夹「${dirHandle.name}/」，共加载 ${Object.keys(state.sheets).length} 个活动 Excel`);
         }
-        dirHandle = savedDirHandle;
-        await loadFolderIntoState(dirHandle);
-        showStatus(`已恢复本地文件夹「${dirHandle.name}/」，共加载 ${Object.keys(state.sheets).length} 个活动 Excel`);
-      } catch (err) {
-        showStatus(`恢复文件夹失败：${err.message}`);
+      } catch (_) {}
+      if (!granted) {
+        try {
+          let handle;
+          try {
+            handle = await window.showDirectoryPicker({ mode: "readwrite", startIn: savedDirHandle });
+          } catch (e) {
+            if (e && e.name === "AbortError") throw e;
+            handle = await window.showDirectoryPicker({ mode: "readwrite" });
+          }
+          dirHandle = handle;
+          savedDirHandle = handle;
+          await saveDirHandleToIdb(handle);
+          await loadFolderIntoState(handle);
+          showStatus(`已恢复本地文件夹「${handle.name}/」，共加载 ${Object.keys(state.sheets).length} 个活动 Excel`);
+        } catch (err) {
+          if (err && err.name !== "AbortError") {
+            document.getElementById("folderStatusHint").textContent = `恢复文件夹失败：${err.message}，请点击「选择本地文件夹」重新绑定。`;
+            showStatus(`恢复文件夹失败：${err.message}`);
+          }
+        }
       }
     };
 
